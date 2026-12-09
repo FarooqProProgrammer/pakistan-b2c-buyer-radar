@@ -1,0 +1,112 @@
+import {
+  sqliteTable,
+  integer,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+export const watchlists = sqliteTable("watchlists", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  keywordsJson: text("keywords_json").notNull(),
+  citiesJson: text("cities_json").notNull().default("[]"),
+  sourcesJson: text("sources_json").notNull(),
+  minIntentScore: integer("min_intent_score").notNull().default(65),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  pollIntervalMinutes: integer("poll_interval_minutes").notNull().default(30),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export const rawSignals = sqliteTable(
+  "raw_signals",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    source: text("source").notNull(),
+    externalId: text("external_id").notNull(),
+    url: text("url").notNull(),
+    authorHandle: text("author_handle").notNull().default("unknown"),
+    title: text("title").notNull().default(""),
+    body: text("body").notNull().default(""),
+    publishedAt: text("published_at").notNull(),
+    fetchedAt: text("fetched_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+  },
+  (table) => [
+    uniqueIndex("raw_signals_source_ext_idx").on(
+      table.source,
+      table.externalId
+    ),
+  ]
+);
+
+export const leads = sqliteTable(
+  "leads",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    watchlistId: integer("watchlist_id")
+      .notNull()
+      .references(() => watchlists.id, { onDelete: "cascade" }),
+    rawSignalId: integer("raw_signal_id")
+      .notNull()
+      .references(() => rawSignals.id, { onDelete: "cascade" }),
+    intentScore: integer("intent_score").notNull(),
+    extractedProduct: text("extracted_product"),
+    extractedCategory: text("extracted_category"),
+    extractedCity: text("extracted_city"),
+    budgetPkr: integer("budget_pkr"),
+    intentReason: text("intent_reason").notNull().default(""),
+    suggestedReply: text("suggested_reply").notNull().default(""),
+    status: text("status").notNull().default("new"),
+    alertedAt: text("alerted_at"),
+    createdAt: text("created_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+  },
+  (table) => [
+    uniqueIndex("leads_watchlist_signal_idx").on(
+      table.watchlistId,
+      table.rawSignalId
+    ),
+  ]
+);
+
+export const alertConfigs = sqliteTable("alert_configs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  channel: text("channel").notNull(),
+  target: text("target").notNull(),
+  minScore: integer("min_score").notNull().default(70),
+  isEnabled: integer("is_enabled", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export const jobRuns = sqliteTable("job_runs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  watchlistId: integer("watchlist_id").references(() => watchlists.id, {
+    onDelete: "set null",
+  }),
+  source: text("source").notNull(),
+  status: text("status").notNull(),
+  signalsFound: integer("signals_found").notNull().default(0),
+  leadsCreated: integer("leads_created").notNull().default(0),
+  errorMessage: text("error_message"),
+  startedAt: text("started_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+  finishedAt: text("finished_at"),
+});
+
+export type Watchlist = typeof watchlists.$inferSelect;
+export type NewWatchlist = typeof watchlists.$inferInsert;
+export type RawSignal = typeof rawSignals.$inferSelect;
+export type NewRawSignal = typeof rawSignals.$inferInsert;
+export type Lead = typeof leads.$inferSelect;
+export type NewLead = typeof leads.$inferInsert;
+export type AlertConfig = typeof alertConfigs.$inferSelect;
+export type NewAlertConfig = typeof alertConfigs.$inferInsert;
+export type JobRun = typeof jobRuns.$inferSelect;
+export type NewJobRun = typeof jobRuns.$inferInsert;

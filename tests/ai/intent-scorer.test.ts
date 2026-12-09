@@ -1,0 +1,102 @@
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { scoreBuyerIntent, matchesCityFilter } from "@/ai/intent-scorer";
+
+describe("bilingual buyer intent scorer", () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    delete process.env.OPENAI_API_KEY;
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    vi.restoreAllMocks();
+  });
+
+  it("scores English buyer post with city and PKR budget", async () => {
+    const res = await scoreBuyerIntent(
+      {
+        source: "reddit",
+        title: "I need a mechanical keyboard under 15000 in Lahore",
+        body: "Looking for red switches",
+      },
+      ["mechanical keyboard", "keyboard"]
+    );
+
+    expect(res.isBuyer).toBe(true);
+    expect(res.intentScore).toBeGreaterThanOrEqual(65);
+    expect(res.extractedCity).toBe("Lahore");
+    expect(res.budgetPkr).toBe(15000);
+  });
+
+  it("rejects seller/spam post", async () => {
+    const res = await scoreBuyerIntent(
+      {
+        source: "serpapi",
+        title: "Original Nike shoes available in stock DM for price Karachi delivery",
+        body: "Cash on delivery available order now",
+      },
+      ["Nike shoes"]
+    );
+
+    expect(res.isBuyer).toBe(false);
+    expect(res.intentScore).toBeLessThan(40);
+  });
+
+  it("scores Roman Urdu buyer post", async () => {
+    const res = await scoreBuyerIntent(
+      {
+        source: "youtube",
+        title: "Ye skincare serum kahan se milega Islamabad mein?",
+        body: "Original chahiye",
+      },
+      ["skincare serum"]
+    );
+
+    expect(res.isBuyer).toBe(true);
+    expect(res.extractedCity).toBe("Islamabad");
+  });
+
+  it("uses OpenAI-compatible API when OPENAI_API_KEY is set", async () => {
+    process.env.OPENAI_API_KEY = "test-openai-key";
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                isBuyer: true,
+                intentScore: 91,
+                extractedProduct: "ThinkPad X1",
+                extractedCategory: "Laptops",
+                extractedCity: "Karachi",
+                budgetPkr: 95000,
+                intentReason: "Explicit purchase request",
+                suggestedReply: "Assalam-o-Alaikum, we have ThinkPad X1 in Karachi.",
+              }),
+            },
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await scoreBuyerIntent(
+      { source: "reddit", title: "WTB ThinkPad X1", body: "Karachi budget 95k" },
+      ["ThinkPad"]
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(res.isBuyer).toBe(true);
+    expect(res.intentScore).toBe(91);
+    expect(res.extractedCity).toBe("Karachi");
+  });
+
+  it("matchesCityFilter handles null, empty, and case-insensitive cities", () => {
+    expect(matchesCityFilter("Karachi", ["Lahore"])).toBe(false);
+    expect(matchesCityFilter(null, ["Lahore"])).toBe(true);
+    expect(matchesCityFilter("lahore", ["Lahore"])).toBe(true);
+    expect(matchesCityFilter("Multan", [])).toBe(true);
+  });
+});
