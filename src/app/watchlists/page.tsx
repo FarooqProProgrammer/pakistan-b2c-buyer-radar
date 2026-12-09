@@ -1,0 +1,356 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Play, Plus, Trash2 } from "lucide-react";
+import { Nav } from "@/components/Nav";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+
+interface WatchlistRow {
+  id: number;
+  name: string;
+  keywordsJson: string;
+  citiesJson: string;
+  sourcesJson: string;
+  minIntentScore: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+const SOURCE_OPTIONS = [
+  { id: "reddit", label: "Reddit (Pakistan Subreddits)" },
+  { id: "public_web", label: "Open-Source Web Scraper (DuckDuckGo PK)" },
+  { id: "serpapi", label: "SerpAPI (Google Indexed Posts)" },
+  { id: "youtube", label: "YouTube PK Comments" },
+] as const;
+
+function parseList(raw: string): string[] {
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+export default function WatchlistsPage() {
+  const [watchlists, setWatchlists] = useState<WatchlistRow[]>([]);
+  const [name, setName] = useState("");
+  const [keywordsText, setKeywordsText] = useState("");
+  const [citiesText, setCitiesText] = useState("Lahore, Karachi, Islamabad");
+  const [selectedSources, setSelectedSources] = useState<string[]>([
+    "reddit",
+    "public_web",
+  ]);
+  const [minIntentScore, setMinIntentScore] = useState(65);
+  const [submitting, setSubmitting] = useState(false);
+  const [pollingId, setPollingId] = useState<number | null>(null);
+  const [pollMessage, setPollMessage] = useState<string | null>(null);
+
+  const loadWatchlists = useCallback(async () => {
+    const res = await fetch("/api/watchlists");
+    if (res.ok) {
+      const data = await res.json();
+      setWatchlists(data.watchlists ?? []);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadWatchlists();
+  }, [loadWatchlists]);
+
+  function toggleSource(sourceId: string, checked: boolean) {
+    setSelectedSources((prev) =>
+      checked ? [...new Set([...prev, sourceId])] : prev.filter((s) => s !== sourceId)
+    );
+  }
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    const keywords = keywordsText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const cities = citiesText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (!name.trim() || keywords.length === 0 || selectedSources.length === 0) {
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/watchlists", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          keywords,
+          cities,
+          sources: selectedSources,
+          minIntentScore,
+        }),
+      });
+      if (res.ok) {
+        setName("");
+        setKeywordsText("");
+        await loadWatchlists();
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleToggleActive(id: number, isActive: boolean) {
+    const res = await fetch(`/api/watchlists/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive }),
+    });
+    if (res.ok) {
+      setWatchlists((prev) =>
+        prev.map((w) => (w.id === id ? { ...w, isActive } : w))
+      );
+    }
+  }
+
+  async function handleDelete(id: number) {
+    const res = await fetch(`/api/watchlists/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setWatchlists((prev) => prev.filter((w) => w.id !== id));
+    }
+  }
+
+  async function handleRunNow(id: number) {
+    setPollingId(id);
+    setPollMessage(null);
+    try {
+      const res = await fetch(`/api/watchlists/${id}/poll`, { method: "POST" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.mode === "inline") {
+          setPollMessage(
+            `Poll complete: ${data.signalsEvaluated} signals checked, ${data.leadsCreated} new leads created.`
+          );
+        } else {
+          setPollMessage("Poll queued in Inngest background worker.");
+        }
+      }
+    } finally {
+      setPollingId(null);
+    }
+  }
+
+  return (
+    <Nav>
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Watchlists</h1>
+          <p className="text-sm text-muted-foreground">
+            Define product keywords, Pakistani cities, and open-source/API
+            sources to monitor.
+          </p>
+        </div>
+
+        {pollMessage && (
+          <Card>
+            <CardContent className="py-3 text-sm font-medium">
+              {pollMessage}
+            </CardContent>
+          </Card>
+        )}
+
+        <div className="grid gap-6 lg:grid-cols-5">
+          {/* Create Watchlist Form */}
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle className="text-base">Create Watchlist</CardTitle>
+              <CardDescription>
+                Track English and Roman Urdu buying intent for your products.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleCreate} className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="wl-name">Watchlist Name</Label>
+                  <Input
+                    id="wl-name"
+                    placeholder="e.g. Mechanical Keyboards PK"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="wl-keywords">
+                    Keywords (comma-separated)
+                  </Label>
+                  <Input
+                    id="wl-keywords"
+                    placeholder="mechanical keyboard, keychron, gaming keyboard"
+                    value={keywordsText}
+                    onChange={(e) => setKeywordsText(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="wl-cities">
+                    Target Cities (comma-separated, optional)
+                  </Label>
+                  <Input
+                    id="wl-cities"
+                    placeholder="Lahore, Karachi, Islamabad"
+                    value={citiesText}
+                    onChange={(e) => setCitiesText(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Sources</Label>
+                  <div className="space-y-2 rounded-md border p-3">
+                    {SOURCE_OPTIONS.map((src) => (
+                      <div key={src.id} className="flex items-center gap-2">
+                        <Checkbox
+                          id={`src-${src.id}`}
+                          checked={selectedSources.includes(src.id)}
+                          onCheckedChange={(checked) =>
+                            toggleSource(src.id, Boolean(checked))
+                          }
+                        />
+                        <Label
+                          htmlFor={`src-${src.id}`}
+                          className="cursor-pointer text-sm font-normal"
+                        >
+                          {src.label}
+                        </Label>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label>Min Intent Score</Label>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {minIntentScore}
+                    </span>
+                  </div>
+                  <Slider
+                    value={[minIntentScore]}
+                    min={0}
+                    max={100}
+                    step={5}
+                    onValueChange={(val) => {
+                      const next = Array.isArray(val) ? val[0] : val;
+                      if (typeof next === "number") setMinIntentScore(next);
+                    }}
+                  />
+                </div>
+
+                <Button type="submit" className="w-full" disabled={submitting}>
+                  <Plus className="mr-1.5 size-4" />
+                  {submitting ? "Creating..." : "Create Watchlist"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          {/* Existing Watchlists */}
+          <div className="space-y-4 lg:col-span-3">
+            {watchlists.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center text-sm text-muted-foreground">
+                  No watchlists created yet. Add one on the left to start
+                  finding Pakistani B2C buyers.
+                </CardContent>
+              </Card>
+            ) : (
+              watchlists.map((wl) => {
+                const keywords = parseList(wl.keywordsJson);
+                const cities = parseList(wl.citiesJson);
+                const sources = parseList(wl.sourcesJson);
+
+                return (
+                  <Card key={wl.id}>
+                    <CardHeader className="pb-3">
+                      <div className="flex items-start justify-between gap-4">
+                        <div>
+                          <CardTitle className="text-base">{wl.name}</CardTitle>
+                          <CardDescription className="text-xs">
+                            Min score: {wl.minIntentScore} •{" "}
+                            {sources.join(", ")}
+                          </CardDescription>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Switch
+                            checked={wl.isActive}
+                            onCheckedChange={(checked) =>
+                              handleToggleActive(wl.id, Boolean(checked))
+                            }
+                          />
+                        </div>
+                      </div>
+                    </CardHeader>
+
+                    <CardContent className="space-y-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {keywords.map((kw) => (
+                          <Badge key={kw} variant="secondary">
+                            {kw}
+                          </Badge>
+                        ))}
+                        {cities.map((city) => (
+                          <Badge key={city} variant="outline">
+                            {city}
+                          </Badge>
+                        ))}
+                      </div>
+
+                      <Separator />
+
+                      <div className="flex items-center justify-between pt-1">
+                        <Button
+                          size="sm"
+                          onClick={() => handleRunNow(wl.id)}
+                          disabled={pollingId === wl.id}
+                        >
+                          <Play className="mr-1.5 size-3.5" />
+                          {pollingId === wl.id ? "Polling..." : "Run Now"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleDelete(wl.id)}
+                        >
+                          <Trash2 className="mr-1.5 size-3.5" />
+                          Delete
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+    </Nav>
+  );
+}
