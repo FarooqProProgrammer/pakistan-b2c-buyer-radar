@@ -1,7 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
 import type { AppDatabase } from "@/db";
 import {
   alertConfigs,
+  competitorMonitors,
   jobRuns,
   leads,
   rawSignals,
@@ -14,6 +15,9 @@ import { getConnector } from "@/connectors/registry";
 import type { SourceName } from "@/connectors/types";
 import { matchesCityFilter, scoreBuyerIntent } from "@/ai/intent-scorer";
 import { dispatchDigestAlert, dispatchLeadAlerts } from "@/alerts/dispatcher";
+import { isTooOld } from "@/lib/freshness";
+import { extractContactPhone, isIdentifiableAuthor } from "@/lib/lead-quality";
+import { sourceLabel } from "@/lib/sources";
 
 export function computeClusterKey(
   product: string | null,
@@ -58,6 +62,13 @@ export async function runWatchlistPoll(
   const cities = safeParseJsonArray(wl.citiesJson);
   const sources = safeParseJsonArray(wl.sourcesJson) as SourceName[];
 
+  const competitors = db
+    .select({ name: competitorMonitors.competitorName })
+    .from(competitorMonitors)
+    .where(eq(competitorMonitors.isActive, true))
+    .all()
+    .map((c) => c.name);
+
   const candidateSignalIds = new Set<number>();
   const jobRunIds: number[] = [];
 
@@ -66,7 +77,7 @@ export async function runWatchlistPoll(
     if (!connector) continue;
 
     const startedAt = new Date().toISOString();
-    const result = await connector.fetchSignals({ keywords, cities });
+    const result = await connector.fetchSignals({ keywords, cities, competitors });
     let signalsFound = 0;
 
     if (result.status === "success") {
@@ -102,7 +113,7 @@ export async function runWatchlistPoll(
           signalId = existing?.id;
         }
 
-        if (signalId) {
+        if (signalId && !isTooOld(sig.publishedAt)) {
           const alreadyEvaluated = db
             .select({ id: signalEvaluations.id })
             .from(signalEvaluations)
@@ -164,6 +175,14 @@ export async function runSignalScore(
 
   if (!wl || !signal) return { leadId: null };
 
+  if (isTooOld(signal.publishedAt)) {
+    db.insert(signalEvaluations)
+      .values({ watchlistId, rawSignalId, isQualified: false })
+      .onConflictDoNothing()
+      .run();
+    return { leadId: null };
+  }
+
   const keywords = safeParseJsonArray(wl.keywordsJson);
   const allowedCities = safeParseJsonArray(wl.citiesJson);
 
@@ -195,7 +214,12 @@ export async function runSignalScore(
     .get();
 
   const scored = await scoreBuyerIntent(
-    { title: signal.title, body: signal.body, source: signal.source },
+    {
+      title: signal.title,
+      body: signal.body,
+      source: signal.source,
+      authorHandle: signal.authorHandle,
+    },
     keywords,
     defaultStore
       ? {
@@ -240,6 +264,38 @@ export async function runSignalScore(
     )
     .get();
 
+  // Same identifiable buyer asking for the same product in another source/post
+  let existingByAuthor: { id: number; duplicateCount: number } | undefined;
+  if (!existingCluster && isIdentifiableAuthor(signal.authorHandle)) {
+    const productKey = (scored.extractedProduct ?? "").trim().toLowerCase();
+    const sameAuthor = db
+      .select({
+        id: leads.id,
+        duplicateCount: leads.duplicateCount,
+        product: leads.extractedProduct,
+      })
+      .from(leads)
+      .innerJoin(rawSignals, eq(leads.rawSignalId, rawSignals.id))
+      .where(
+        and(
+          eq(leads.watchlistId, watchlistId),
+          eq(rawSignals.authorHandle, signal.authorHandle)
+        )
+      )
+      .all();
+    existingByAuthor = sameAuthor.find(
+      (l) => (l.product ?? "").trim().toLowerCase() === productKey
+    );
+  }
+
+  if (existingByAuthor) {
+    db.update(leads)
+      .set({ duplicateCount: existingByAuthor.duplicateCount + 1 })
+      .where(eq(leads.id, existingByAuthor.id))
+      .run();
+    return { leadId: null };
+  }
+
   if (existingCluster) {
     db.update(leads)
       .set({ duplicateCount: existingCluster.duplicateCount + 1 })
@@ -261,6 +317,7 @@ export async function runSignalScore(
       intentReason: scored.intentReason,
       suggestedReply: scored.suggestedReply,
       clusterKey,
+      contactPhone: extractContactPhone(`${signal.title}\n${signal.body}`),
       duplicateCount: 1,
       status: "new",
     })
@@ -277,6 +334,10 @@ export function buildDailyDigest(db: AppDatabase): {
   wonLeads: number;
   totalBudgetPkr: number;
   slaOverdue: number;
+  followUpsDue: number;
+  lostLeads: number;
+  winRatePct: number;
+  revenuePkr: number;
   summaryText: string;
 } {
   const allLeads = db.select().from(leads).all();
@@ -289,11 +350,28 @@ export function buildDailyDigest(db: AppDatabase): {
     (l) => l.status === "new" && new Date(l.createdAt).getTime() < twoHoursAgo
   ).length;
 
+  const lostLeads = allLeads.filter((l) => l.status === "lost").length;
+  const closed = wonLeads + lostLeads;
+  const winRatePct = closed > 0 ? Math.round((wonLeads / closed) * 100) : 0;
+  const revenuePkr = allLeads.reduce(
+    (acc, l) => acc + (l.status === "won" ? (l.dealValuePkr ?? 0) : 0),
+    0
+  );
+  const now = Date.now();
+  const followUpsDue = allLeads.filter(
+    (l) =>
+      l.status === "contacted" &&
+      l.followUpAt &&
+      new Date(l.followUpAt).getTime() <= now
+  ).length;
+
   const summaryText = [
     `*Pakistan B2C Buyer Radar — Daily Digest*`,
     `• Total Qualified Leads: ${totalLeads}`,
     `• New (Uncontacted): ${newLeads} (${slaOverdue} SLA > 2h)`,
-    `• Won Deals: ${wonLeads}`,
+    `• Follow-ups due: ${followUpsDue}`,
+    `• Won Deals: ${wonLeads} • Lost: ${lostLeads} • Win rate: ${winRatePct}%`,
+    `• Closed Revenue: PKR ${revenuePkr.toLocaleString()}`,
     `• Detected Buyer Budget: PKR ${totalBudgetPkr.toLocaleString()}`,
   ].join("\n");
 
@@ -303,6 +381,10 @@ export function buildDailyDigest(db: AppDatabase): {
     wonLeads,
     totalBudgetPkr,
     slaOverdue,
+    followUpsDue,
+    lostLeads,
+    winRatePct,
+    revenuePkr,
     summaryText,
   };
 }
@@ -356,4 +438,162 @@ export async function runLeadAlert(
   }
 
   return result;
+}
+
+/** Watchlists whose poll interval has elapsed since their last job run. */
+export function selectDueWatchlists(
+  db: AppDatabase,
+  now: number = Date.now()
+): number[] {
+  const active = db
+    .select()
+    .from(watchlists)
+    .where(eq(watchlists.isActive, true))
+    .all();
+
+  return active
+    .filter((wl) => {
+      const last = db
+        .select({ startedAt: jobRuns.startedAt })
+        .from(jobRuns)
+        .where(eq(jobRuns.watchlistId, wl.id))
+        .orderBy(desc(jobRuns.startedAt))
+        .get();
+      if (!last) return true;
+      const elapsedMin = (now - new Date(last.startedAt).getTime()) / 60_000;
+      return elapsedMin >= Math.max(5, wl.pollIntervalMinutes);
+    })
+    .map((wl) => wl.id);
+}
+
+export interface SourceHealth {
+  source: string;
+  label: string;
+  status: "healthy" | "degraded" | "down" | "idle";
+  lastRunAt: string | null;
+  lastStatus: string | null;
+  lastError: string | null;
+  consecutiveEmpty: number;
+  lastSignals: number;
+}
+
+/**
+ * A source is "down" after an error, "degraded" after 3+ consecutive runs
+ * that returned zero signals (usually a broken scraper), "idle" if never run.
+ */
+export function getSourceHealth(db: AppDatabase): SourceHealth[] {
+  const runs = db
+    .select()
+    .from(jobRuns)
+    .where(ne(jobRuns.status, "skipped"))
+    .orderBy(desc(jobRuns.startedAt))
+    .limit(500)
+    .all();
+
+  const bySource = new Map<string, typeof runs>();
+  for (const r of runs) {
+    const list = bySource.get(r.source) ?? [];
+    list.push(r);
+    bySource.set(r.source, list);
+  }
+
+  return Array.from(bySource.entries()).map(([source, list]) => {
+    const latest = list[0];
+    let consecutiveEmpty = 0;
+    for (const r of list) {
+      if (r.status === "success" && r.signalsFound === 0) consecutiveEmpty++;
+      else break;
+    }
+    let status: SourceHealth["status"] = "healthy";
+    if (latest.status === "error") status = "down";
+    else if (consecutiveEmpty >= 3) status = "degraded";
+    return {
+      source,
+      label: sourceLabel(source),
+      status,
+      lastRunAt: latest.startedAt,
+      lastStatus: latest.status,
+      lastError: latest.errorMessage ?? null,
+      consecutiveEmpty,
+      lastSignals: latest.signalsFound,
+    };
+  });
+}
+
+/**
+ * Nudges the team about uncontacted leads past the 2h SLA and follow-ups that
+ * came due. Each lead is reminded once (reminded_at) to avoid alert spam.
+ */
+export async function runReminders(db: AppDatabase) {
+  const now = Date.now();
+  const twoHoursAgo = new Date(now - 2 * 60 * 60 * 1000).toISOString();
+
+  const candidates = db
+    .select({
+      id: leads.id,
+      status: leads.status,
+      createdAt: leads.createdAt,
+      followUpAt: leads.followUpAt,
+      product: leads.extractedProduct,
+      city: leads.extractedCity,
+      score: leads.intentScore,
+      assignedTo: leads.assignedTo,
+      url: rawSignals.url,
+    })
+    .from(leads)
+    .innerJoin(rawSignals, eq(leads.rawSignalId, rawSignals.id))
+    .where(and(ne(leads.status, "won"), ne(leads.status, "lost"), ne(leads.status, "dismissed")))
+    .all();
+
+  const reminded = new Set(
+    db
+      .select({ id: leads.id })
+      .from(leads)
+      .where(isNotNull(leads.remindedAt))
+      .all()
+      .map((r) => r.id)
+  );
+
+  const slaDue = candidates.filter(
+    (l) => l.status === "new" && l.createdAt < twoHoursAgo && !reminded.has(l.id)
+  );
+  const followUpDue = candidates.filter(
+    (l) =>
+      l.status === "contacted" &&
+      l.followUpAt &&
+      new Date(l.followUpAt).getTime() <= now &&
+      !reminded.has(l.id)
+  );
+
+  if (slaDue.length === 0 && followUpDue.length === 0) {
+    return { sent: 0, failed: 0, slaDue: 0, followUpDue: 0 };
+  }
+
+  const line = (l: (typeof candidates)[number]) =>
+    `- #${l.id} ${l.product ?? "lead"}${l.city ? ` (${l.city})` : ""} score ${l.score}${l.assignedTo ? ` -> ${l.assignedTo}` : ""}`;
+  const text = [
+    "Buyer Radar reminder",
+    slaDue.length ? `${slaDue.length} new lead(s) waiting over 2h:` : "",
+    ...slaDue.slice(0, 8).map(line),
+    followUpDue.length ? `${followUpDue.length} follow-up(s) due:` : "",
+    ...followUpDue.slice(0, 8).map(line),
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const configs = db.select().from(alertConfigs).all();
+  const result = await dispatchDigestAlert({
+    summaryText: text,
+    configs,
+    event: "buyer_radar.reminder",
+  });
+
+  if (result.sent > 0) {
+    const stamp = new Date().toISOString();
+    for (const l of [...slaDue, ...followUpDue]) {
+      db.update(leads).set({ remindedAt: stamp }).where(eq(leads.id, l.id)).run();
+    }
+  }
+
+  return { ...result, slaDue: slaDue.length, followUpDue: followUpDue.length };
 }

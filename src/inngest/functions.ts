@@ -1,25 +1,21 @@
-import { eq } from "drizzle-orm";
 import { inngest } from "./client";
 import { getDb } from "@/db";
-import { watchlists } from "@/db/schema";
 import {
   runDailyDigest,
   runLeadAlert,
+  runReminders,
   runSignalScore,
+  selectDueWatchlists,
   runWatchlistPoll,
 } from "./pipeline";
 
 export const schedulePoll = inngest.createFunction(
   { id: "schedule-poll" },
-  { cron: "*/30 * * * *" },
+  { cron: "*/10 * * * *" },
   async ({ step }) => {
     const activeWatchlists = await step.run("load-active-watchlists", async () => {
-      const db = getDb();
-      return db
-        .select({ id: watchlists.id })
-        .from(watchlists)
-        .where(eq(watchlists.isActive, true))
-        .all();
+      // Honors each watchlist's pollIntervalMinutes (hot lists can poll every 5-10m).
+      return selectDueWatchlists(getDb()).map((id) => ({ id }));
     });
 
     if (activeWatchlists.length > 0) {
@@ -102,7 +98,18 @@ export const scheduleDigest = inngest.createFunction(
   }
 );
 
+export const sendReminders = inngest.createFunction(
+  { id: "send-reminders" },
+  { cron: "0 * * * *" },
+  async ({ step }) => {
+    return step.run("send-sla-and-follow-up-reminders", async () => {
+      return runReminders(getDb());
+    });
+  }
+);
+
 export const functions = [
+  sendReminders,
   schedulePoll,
   pollWatchlist,
   scoreSignal,

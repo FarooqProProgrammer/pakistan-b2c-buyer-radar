@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, desc, eq, gte, isNotNull, lte, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
+import { ageMinutes, freshnessTier, hotScore } from "@/lib/freshness";
 import { leads, rawSignals, watchlists } from "@/db/schema";
 
 export async function GET(req: Request) {
@@ -16,7 +17,9 @@ export async function GET(req: Request) {
   const minBudgetRaw = searchParams.get("minBudget")?.trim();
   const maxBudgetRaw = searchParams.get("maxBudget")?.trim();
   const hasBudget = searchParams.get("hasBudget") === "true";
-  const sortBy = searchParams.get("sortBy")?.trim() || "score_desc";
+  const sortBy = searchParams.get("sortBy")?.trim() || "hot";
+  const followUpDue = searchParams.get("followUpDue") === "true";
+  const maxAgeHoursRaw = Number(searchParams.get("maxAgeHours"));
 
   const conditions: SQL[] = [];
   if (status && status !== "all") {
@@ -89,6 +92,12 @@ export async function GET(req: Request) {
       assignedAt: leads.assignedAt,
       status: leads.status,
       alertedAt: leads.alertedAt,
+      contactPhone: leads.contactPhone,
+      contactedAt: leads.contactedAt,
+      closedAt: leads.closedAt,
+      dealValuePkr: leads.dealValuePkr,
+      lostReason: leads.lostReason,
+      replyTemplateId: leads.replyTemplateId,
       createdAt: leads.createdAt,
       source: rawSignals.source,
       url: rawSignals.url,
@@ -116,5 +125,35 @@ export async function GET(req: Request) {
           .all()
       : query.orderBy(...orderClauses).all();
 
-  return NextResponse.json({ leads: rows });
+  const now = Date.now();
+  let enriched = rows.map((r) => {
+    const age = ageMinutes(r.publishedAt, now);
+    return {
+      ...r,
+      ageMinutes: Number.isFinite(age) ? age : null,
+      freshness: freshnessTier(age),
+      hotScore: hotScore(r.intentScore, r.publishedAt, now),
+    };
+  });
+
+  if (followUpDue) {
+    enriched = enriched.filter(
+      (l) =>
+        l.status === "contacted" &&
+        l.followUpAt &&
+        new Date(l.followUpAt).getTime() <= now
+    );
+  }
+  if (Number.isFinite(maxAgeHoursRaw) && maxAgeHoursRaw > 0) {
+    enriched = enriched.filter(
+      (l) => l.ageMinutes !== null && l.ageMinutes <= maxAgeHoursRaw * 60
+    );
+  }
+  if (sortBy === "hot") {
+    enriched.sort(
+      (a, b) => b.hotScore - a.hotScore || b.intentScore - a.intentScore
+    );
+  }
+
+  return NextResponse.json({ leads: enriched });
 }

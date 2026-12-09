@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  BellRing,
   Calendar,
   Copy,
   Download,
   ExternalLink,
+  Flame,
   Kanban,
   LayoutList,
   RefreshCw,
@@ -15,9 +17,24 @@ import {
   SlidersHorizontal,
   Sparkles,
   Table as TableIcon,
+  Trophy,
 } from "lucide-react";
 import { Nav } from "@/components/Nav";
-import { LeadCard, type LeadItem } from "@/components/LeadCard";
+import {
+  LeadCard,
+  type LeadItem,
+  type LeadOutcome,
+  type TemplateOption,
+} from "@/components/LeadCard";
+import {
+  FreshnessChip,
+  ScoreMeter,
+  SourceHealthBanner,
+  type SourceHealthItem,
+} from "@/components/lead-ui";
+import { Skeleton } from "@/components/ui/skeleton";
+import { SOURCE_OPTIONS, sourceLabel } from "@/lib/sources";
+import { cn } from "@/lib/utils";
 import {
   Card,
   CardContent,
@@ -68,8 +85,70 @@ const STAGES = [
   { id: "new", label: "New" },
   { id: "contacted", label: "Contacted" },
   { id: "won", label: "Won" },
+  { id: "lost", label: "Lost" },
   { id: "dismissed", label: "Dismissed" },
 ] as const;
+
+const SORT_ITEMS = {
+  hot: "Sort: Hottest (score x freshness)",
+  score_desc: "Sort: Highest Intent Score",
+  newest: "Sort: Newest First",
+  budget_desc: "Sort: Highest Budget (PKR)",
+};
+const STAGE_ITEMS: Record<string, string> = {
+  all: "All stages",
+  new: "New",
+  contacted: "Contacted",
+  won: "Won",
+  lost: "Lost",
+  dismissed: "Dismissed",
+};
+const CITY_ITEMS: Record<string, string> = Object.fromEntries(
+  CITIES.map((c) => [c, c === "all" ? "All cities" : c])
+);
+const SOURCE_ITEMS: Record<string, string> = {
+  all: "All sources",
+  ...Object.fromEntries(SOURCE_OPTIONS.map((o) => [o.id, o.label])),
+};
+const ASSIGNEE_ITEMS: Record<string, string> = {
+  all: "All operators",
+  Ali: "Ali",
+  Sara: "Sara",
+  Usman: "Usman",
+};
+const DATE_ITEMS: Record<string, string> = {
+  all: "All time",
+  today: "Today",
+  "7d": "Last 7 days",
+  "30d": "Last 30 days",
+  custom: "Custom range",
+};
+
+type ViewId = "hot" | "new" | "followups" | "won" | "lost" | "all";
+
+const VIEWS: Array<{ id: ViewId; label: string; hint: string }> = [
+  { id: "hot", label: "Hot now", hint: "Uncontacted, posted in the last 24h, freshest first" },
+  { id: "new", label: "All new", hint: "Every uncontacted lead" },
+  { id: "followups", label: "Follow-ups due", hint: "Contacted leads whose follow-up time has passed" },
+  { id: "won", label: "Won", hint: "Closed deals" },
+  { id: "lost", label: "Lost", hint: "Closed without a sale" },
+  { id: "all", label: "Everything", hint: "No view restriction" },
+];
+
+interface Counts {
+  all: number;
+  hot: number;
+  fresh: number;
+  new: number;
+  slaOverdue: number;
+  followUpsDue: number;
+  contacted: number;
+  won: number;
+  lost: number;
+  highIntent: number;
+  winRatePct: number;
+  revenuePkr: number;
+}
 
 export default function LeadFeedPage() {
   const [leads, setLeads] = useState<LeadItem[]>([]);
@@ -88,8 +167,13 @@ export default function LeadFeedPage() {
   const [minBudget, setMinBudget] = useState("");
   const [maxBudget, setMaxBudget] = useState("");
   const [hasBudgetOnly, setHasBudgetOnly] = useState(false);
-  const [sortBy, setSortBy] = useState("score_desc");
+  const [sortBy, setSortBy] = useState("hot");
   const [searchQuery, setSearchQuery] = useState("");
+  const [view, setView] = useState<ViewId>("hot");
+  const [counts, setCounts] = useState<Counts | null>(null);
+  const [healthProblems, setHealthProblems] = useState<SourceHealthItem[]>([]);
+  const [templates, setTemplates] = useState<TemplateOption[]>([]);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
 
@@ -122,15 +206,23 @@ export default function LeadFeedPage() {
     setMinBudget("");
     setMaxBudget("");
     setHasBudgetOnly(false);
-    setSortBy("score_desc");
+    setSortBy("hot");
     setSearchQuery("");
+    setView("hot");
   }
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const params = new URLSearchParams();
-      if (statusFilter !== "all") params.set("status", statusFilter);
+      // The quick view drives status / freshness; the Stage filter refines "everything".
+      if (view === "hot") {
+        params.set("status", "new");
+        params.set("maxAgeHours", "24");
+      } else if (view === "new") params.set("status", "new");
+      else if (view === "followups") params.set("followUpDue", "true");
+      else if (view === "won" || view === "lost") params.set("status", view);
+      else if (statusFilter !== "all") params.set("status", statusFilter);
       if (cityFilter !== "all") params.set("city", cityFilter);
       if (sourceFilter !== "all") params.set("source", sourceFilter);
       if (watchlistFilter !== "all") params.set("watchlistId", watchlistFilter);
@@ -143,9 +235,12 @@ export default function LeadFeedPage() {
       if (sortBy) params.set("sortBy", sortBy);
       params.set("minScore", String(minScore));
 
-      const [leadsRes, wlRes] = await Promise.all([
+      const [leadsRes, wlRes, countsRes, healthRes, tplRes] = await Promise.all([
         fetch(`/api/leads?${params.toString()}`),
         fetch("/api/watchlists"),
+        fetch("/api/leads/counts"),
+        fetch("/api/health"),
+        fetch("/api/templates"),
       ]);
 
       if (leadsRes.ok) {
@@ -156,10 +251,21 @@ export default function LeadFeedPage() {
         const wlData = await wlRes.json();
         setWatchlists(wlData.watchlists ?? []);
       }
+      if (countsRes.ok) setCounts(await countsRes.json());
+      if (healthRes.ok) {
+        const h = await healthRes.json();
+        setHealthProblems(h.problems ?? []);
+      }
+      if (tplRes.ok) {
+        const t = await tplRes.json();
+        setTemplates(t.templates ?? []);
+      }
+      setUpdatedAt(new Date());
     } finally {
       setLoading(false);
     }
   }, [
+    view,
     statusFilter,
     cityFilter,
     sourceFilter,
@@ -178,6 +284,12 @@ export default function LeadFeedPage() {
     loadData();
   }, [loadData]);
 
+  // Intent decays fast, so keep the queue fresh without a manual refresh.
+  useEffect(() => {
+    const t = setInterval(() => loadData(true), 60_000);
+    return () => clearInterval(t);
+  }, [loadData]);
+
   async function handleStatusChange(id: number, status: string) {
     const res = await fetch(`/api/leads/${id}`, {
       method: "PATCH",
@@ -188,6 +300,21 @@ export default function LeadFeedPage() {
       setLeads((prev) =>
         prev.map((l) => (l.id === id ? { ...l, status } : l))
       );
+      loadData(true);
+    }
+  }
+
+  async function handleClose(id: number, outcome: LeadOutcome) {
+    const res = await fetch(`/api/leads/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(outcome),
+    });
+    if (res.ok) {
+      setLeads((prev) =>
+        prev.map((l) => (l.id === id ? { ...l, ...outcome } : l))
+      );
+      loadData(true);
     }
   }
 
@@ -218,11 +345,11 @@ export default function LeadFeedPage() {
     }
   }
 
-  async function handleHandoff(id: number) {
+  async function handleHandoff(id: number, templateId?: number) {
     const res = await fetch(`/api/leads/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ recordHandoff: true }),
+      body: JSON.stringify({ recordHandoff: true, replyTemplateId: templateId }),
     });
     if (res.ok) {
       const data = await res.json();
@@ -333,7 +460,12 @@ export default function LeadFeedPage() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Lead Feed</h1>
             <p className="text-sm text-muted-foreground">
-              Real-time Pakistani B2C buyer-intent posts scored for outreach
+              Buyers asking for what you sell, ranked by intent and freshness.
+              {updatedAt && (
+                <span className="ml-1 text-xs">
+                  Updated {updatedAt.toLocaleTimeString()} · auto-refreshes every minute
+                </span>
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -349,7 +481,7 @@ export default function LeadFeedPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={loadData}
+              onClick={() => loadData()}
               disabled={loading}
             >
               <RefreshCw className="mr-1.5 size-3.5" />
@@ -361,32 +493,86 @@ export default function LeadFeedPage() {
           </div>
         </div>
 
-        {/* KPI Summary Cards */}
+        <SourceHealthBanner problems={healthProblems} />
+
+        {/* KPI strip: what needs action first */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
+          <Card className={cn((counts?.fresh ?? 0) > 0 && "border-emerald-500/40")}>
             <CardHeader className="pb-2">
-              <CardDescription>Matching Leads</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{stats.total}</CardTitle>
+              <CardDescription className="flex items-center gap-1.5">
+                <Flame className="size-3.5 text-emerald-600" />
+                Posted in the last hour
+              </CardDescription>
+              <CardTitle className="text-2xl tabular-nums">{counts?.fresh ?? "-"}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card className={cn((counts?.slaOverdue ?? 0) > 0 && "border-destructive/50")}>
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center gap-1.5">
+                <BellRing className="size-3.5 text-destructive" />
+                Waiting over 2h
+              </CardDescription>
+              <CardTitle className="text-2xl tabular-nums">{counts?.slaOverdue ?? "-"}</CardTitle>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>High Intent (80+)</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{stats.highIntent}</CardTitle>
+              <CardDescription>High intent, uncontacted (80+)</CardDescription>
+              <CardTitle className="text-2xl tabular-nums">{counts?.highIntent ?? "-"}</CardTitle>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>New / Uncontacted</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{stats.fresh}</CardTitle>
+              <CardDescription className="flex items-center gap-1.5">
+                <Trophy className="size-3.5" />
+                Win rate · closed revenue
+              </CardDescription>
+              <CardTitle className="text-2xl tabular-nums">
+                {counts ? `${counts.winRatePct}%` : "-"}
+                <span className="ml-2 text-sm font-normal text-muted-foreground">
+                  PKR {(counts?.revenuePkr ?? 0).toLocaleString()}
+                </span>
+              </CardTitle>
             </CardHeader>
           </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Contacted / Won</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{stats.contactedOrWon}</CardTitle>
-            </CardHeader>
-          </Card>
+        </div>
+
+        {/* Quick views */}
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Lead views">
+          {VIEWS.map((v) => {
+            const n =
+              v.id === "followups"
+                ? counts?.followUpsDue
+                : v.id === "all"
+                  ? counts?.all
+                  : counts?.[v.id];
+            const active = view === v.id;
+            return (
+              <Button
+                key={v.id}
+                role="tab"
+                aria-selected={active}
+                size="sm"
+                title={v.hint}
+                variant={active ? "default" : "outline"}
+                onClick={() => {
+                  setView(v.id);
+                  setStatusFilter("all");
+                }}
+                className="gap-2"
+              >
+                {v.label}
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 text-[11px] tabular-nums",
+                    active ? "bg-primary-foreground/20" : "bg-muted"
+                  )}
+                >
+                  {n ?? "-"}
+                </span>
+              </Button>
+            );
+          })}
         </div>
 
         {/* Filter Bar */}
@@ -418,13 +604,15 @@ export default function LeadFeedPage() {
                 />
               </div>
               <Select
+                items={SORT_ITEMS}
                 value={sortBy}
-                onValueChange={(v) => setSortBy(v ?? "score_desc")}
+                onValueChange={(v) => setSortBy(v ?? "hot")}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="hot">Sort: Hottest (score x freshness)</SelectItem>
                   <SelectItem value="score_desc">Sort: Highest Intent Score</SelectItem>
                   <SelectItem value="newest">Sort: Newest First</SelectItem>
                   <SelectItem value="budget_desc">Sort: Highest Budget (PKR)</SelectItem>
@@ -433,8 +621,12 @@ export default function LeadFeedPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <div className="space-y-1.5">
-                <Label>Stage</Label>
+                <Label>
+                  Stage{view !== "all" && " (set by view)"}
+                </Label>
                 <Select
+                  items={STAGE_ITEMS}
+                  disabled={view !== "all"}
                   value={statusFilter}
                   onValueChange={(v) => setStatusFilter(v ?? "all")}
                 >
@@ -455,6 +647,7 @@ export default function LeadFeedPage() {
               <div className="space-y-1.5">
                 <Label>City</Label>
                 <Select
+                  items={CITY_ITEMS}
                   value={cityFilter}
                   onValueChange={(v) => setCityFilter(v ?? "all")}
                 >
@@ -474,6 +667,7 @@ export default function LeadFeedPage() {
               <div className="space-y-1.5">
                 <Label>Source</Label>
                 <Select
+                  items={SOURCE_ITEMS}
                   value={sourceFilter}
                   onValueChange={(v) => setSourceFilter(v ?? "all")}
                 >
@@ -482,15 +676,11 @@ export default function LeadFeedPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All sources</SelectItem>
-                    <SelectItem value="reddit">Reddit PK</SelectItem>
-                    <SelectItem value="public_web">Open Web Scraper</SelectItem>
-                    <SelectItem value="pakwheels">PakWheels Forums</SelectItem>
-                    <SelectItem value="facebook_public">Facebook Public</SelectItem>
-                    <SelectItem value="instagram_public">Instagram Public</SelectItem>
-                    <SelectItem value="x_public">X / Twitter Public</SelectItem>
-                    <SelectItem value="olx_pk">OLX Pakistan</SelectItem>
-                    <SelectItem value="serpapi">SerpAPI</SelectItem>
-                    <SelectItem value="youtube">YouTube PK</SelectItem>
+                    {SOURCE_OPTIONS.map((o) => (
+                      <SelectItem key={o.id} value={o.id}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -498,6 +688,12 @@ export default function LeadFeedPage() {
               <div className="space-y-1.5">
                 <Label>Watchlist</Label>
                 <Select
+                  items={{
+                    all: "All watchlists",
+                    ...Object.fromEntries(
+                      watchlists.map((w) => [String(w.id), w.name])
+                    ),
+                  }}
                   value={watchlistFilter}
                   onValueChange={(v) => setWatchlistFilter(v ?? "all")}
                 >
@@ -518,6 +714,7 @@ export default function LeadFeedPage() {
               <div className="space-y-1.5">
                 <Label>Assignee</Label>
                 <Select
+                  items={ASSIGNEE_ITEMS}
                   value={assigneeFilter}
                   onValueChange={(v) => setAssigneeFilter(v ?? "all")}
                 >
@@ -561,6 +758,7 @@ export default function LeadFeedPage() {
                   Date Range
                 </Label>
                 <Select
+                  items={DATE_ITEMS}
                   value={datePreset}
                   onValueChange={(v) => applyDatePreset(v ?? "all")}
                 >
@@ -646,19 +844,31 @@ export default function LeadFeedPage() {
 
         {/* Views: Kanban, Table, and Detailed Feed */}
         {loading ? (
-          <Card>
-            <CardContent className="py-12 text-center text-sm text-muted-foreground">
-              Loading buyer-intent leads...
-            </CardContent>
-          </Card>
+          <div className="grid gap-4" aria-busy="true" aria-label="Loading leads">
+            {[0, 1, 2].map((i) => (
+              <Card key={i}>
+                <CardContent className="space-y-3 pt-6">
+                  <Skeleton className="h-5 w-2/3" />
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-16 w-full" />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
         ) : filteredLeads.length === 0 ? (
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">No matching leads</CardTitle>
+              <CardTitle className="text-base">
+                {view === "hot"
+                  ? "No hot leads right now"
+                  : view === "followups"
+                    ? "No follow-ups are due"
+                    : "No matching leads"}
+              </CardTitle>
               <CardDescription>
-                Create a watchlist and click &ldquo;Run Now&rdquo; to scan
-                Reddit Pakistan, PakWheels, and the open-source web scraper, or
-                load sample Pakistani buyer leads.
+                {view === "hot" || view === "followups"
+                  ? "Nothing needs action. Check All new or Everything, or run a watchlist to scan for fresh buyers."
+                  : "Create a watchlist and click Run Now to scan Reddit, OLX, Facebook, Telegram and more, or load sample Pakistani buyer leads."}
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
@@ -676,7 +886,7 @@ export default function LeadFeedPage() {
             </CardContent>
           </Card>
         ) : (
-          <Tabs defaultValue="kanban" className="space-y-4">
+          <Tabs defaultValue="feed" className="space-y-4">
             <TabsList>
               <TabsTrigger value="kanban" className="gap-1.5">
                 <Kanban className="size-3.5" />
@@ -694,7 +904,7 @@ export default function LeadFeedPage() {
 
             {/* Kanban View by Stage */}
             <TabsContent value="kanban">
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                 {STAGES.map((stage) => {
                   const stageLeads = filteredLeads.filter(
                     (l) => l.status === stage.id
@@ -723,22 +933,11 @@ export default function LeadFeedPage() {
                             <Card key={lead.id} className="gap-2">
                               <CardHeader className="space-y-2 p-3 pb-1">
                                 <div className="flex items-center justify-between gap-1">
-                                  <Badge
-                                    variant={
-                                      lead.intentScore >= 80
-                                        ? "default"
-                                        : "secondary"
-                                    }
-                                    className="font-mono text-[11px] tabular-nums"
-                                  >
-                                    {lead.intentScore}
-                                  </Badge>
-                                  <Badge
-                                    variant="outline"
-                                    className="text-[11px]"
-                                  >
-                                    {lead.source}
-                                  </Badge>
+                                  <ScoreMeter score={lead.intentScore} />
+                                  <FreshnessChip
+                                    minutes={lead.ageMinutes}
+                                    tier={lead.freshness}
+                                  />
                                 </div>
                                 <CardTitle className="line-clamp-2 text-sm leading-snug">
                                   {lead.title ||
@@ -749,6 +948,9 @@ export default function LeadFeedPage() {
 
                               <CardContent className="space-y-2.5 p-3 pt-1">
                                 <div className="flex flex-wrap gap-1">
+                                  <Badge variant="outline" className="text-[11px]">
+                                    {sourceLabel(lead.source)}
+                                  </Badge>
                                   {lead.extractedCity && (
                                     <Badge
                                       variant="secondary"
@@ -837,6 +1039,7 @@ export default function LeadFeedPage() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Score</TableHead>
+                        <TableHead>Age</TableHead>
                         <TableHead>Lead / Post</TableHead>
                         <TableHead>Source</TableHead>
                         <TableHead>City</TableHead>
@@ -849,14 +1052,13 @@ export default function LeadFeedPage() {
                       {filteredLeads.map((lead) => (
                         <TableRow key={lead.id}>
                           <TableCell>
-                            <Badge
-                              variant={
-                                lead.intentScore >= 80 ? "default" : "secondary"
-                              }
-                              className="font-mono tabular-nums"
-                            >
-                              {lead.intentScore}
-                            </Badge>
+                            <ScoreMeter score={lead.intentScore} />
+                          </TableCell>
+                          <TableCell>
+                            <FreshnessChip
+                              minutes={lead.ageMinutes}
+                              tier={lead.freshness}
+                            />
                           </TableCell>
                           <TableCell className="max-w-xs">
                             <p className="truncate font-medium">
@@ -867,7 +1069,7 @@ export default function LeadFeedPage() {
                             </p>
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline">{lead.source}</Badge>
+                            <Badge variant="outline">{sourceLabel(lead.source)}</Badge>
                           </TableCell>
                           <TableCell>{lead.extractedCity ?? "—"}</TableCell>
                           <TableCell className="tabular-nums">
@@ -939,6 +1141,8 @@ export default function LeadFeedPage() {
                     onFollowUpSchedule={handleFollowUpSchedule}
                     onHandoff={handleHandoff}
                     onAssign={handleAssign}
+                    onClose={handleClose}
+                    templates={templates}
                   />
                 ))}
               </div>

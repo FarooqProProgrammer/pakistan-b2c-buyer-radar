@@ -7,13 +7,14 @@ export const xPublicConnector: SourceConnector = {
   isConfigured() {
     return true;
   },
-  async fetchSignals({ keywords, cities }) {
+  async fetchSignals({ keywords, cities, competitors }) {
     return runFreeSiteSearch({
       source: "x_public",
       siteClause: "site:x.com OR site:twitter.com",
       defaultAuthor: "x-public",
       keywords,
       cities,
+      competitors,
     });
   },
 };

@@ -145,3 +145,45 @@ describe("API routes", () => {
     expect(badPatch.status).toBe(400);
   });
 });
+
+describe("win/loss tracking and hot ranking", () => {
+  it("records deal value and lost reason, and ranks fresh leads first", async () => {
+    const { db } = createDb(":memory:");
+    resetDbForTests(db);
+    const wl = db
+      .insert(watchlists)
+      .values({ name: "W", keywordsJson: "[]", sourcesJson: "[]" })
+      .returning()
+      .get();
+    const mk = (id: string, published: string) =>
+      db
+        .insert(rawSignals)
+        .values({ source: "reddit", externalId: id, url: `https://x/${id}`, publishedAt: published })
+        .returning()
+        .get();
+    const stale = mk("s", new Date(Date.now() - 20 * 86_400_000).toISOString());
+    const fresh = mk("f", new Date(Date.now() - 5 * 60_000).toISOString());
+    const staleLead = db.insert(leads).values({ watchlistId: wl.id, rawSignalId: stale.id, intentScore: 95 }).returning().get();
+    const freshLead = db.insert(leads).values({ watchlistId: wl.id, rawSignalId: fresh.id, intentScore: 70 }).returning().get();
+
+    const list = await (await getLeads(new Request("http://localhost/api/leads"))).json();
+    expect(list.leads[0].id).toBe(freshLead.id);
+    expect(list.leads[0].freshness).toBe("hot");
+
+    const ctx = (id: number) => ({ params: Promise.resolve({ id: String(id) }) });
+    const won = await patchLead(
+      new Request("http://x", { method: "PATCH", body: JSON.stringify({ status: "won", dealValuePkr: 14500 }) }),
+      ctx(freshLead.id)
+    );
+    expect((await won.json()).lead).toMatchObject({ status: "won", dealValuePkr: 14500 });
+
+    const lost = await patchLead(
+      new Request("http://x", { method: "PATCH", body: JSON.stringify({ status: "lost", lostReason: "Price too high" }) }),
+      ctx(staleLead.id)
+    );
+    const lostLead = (await lost.json()).lead;
+    expect(lostLead.status).toBe("lost");
+    expect(lostLead.lostReason).toBe("Price too high");
+    expect(lostLead.closedAt).toBeTruthy();
+  });
+});

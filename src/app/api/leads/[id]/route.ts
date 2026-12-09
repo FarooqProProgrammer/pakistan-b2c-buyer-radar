@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { leads } from "@/db/schema";
 
-const ALLOWED_STATUSES = new Set(["new", "contacted", "won", "dismissed"]);
+const ALLOWED_STATUSES = new Set(["new", "contacted", "won", "lost", "dismissed"]);
 
 export async function PATCH(
   req: Request,
@@ -23,11 +23,31 @@ export async function PATCH(
       const status = typeof body.status === "string" ? body.status.trim() : "";
       if (!ALLOWED_STATUSES.has(status)) {
         return NextResponse.json(
-          { error: "Invalid status. Must be new, contacted, won, or dismissed." },
+          { error: "Invalid status. Must be new, contacted, won, lost, or dismissed." },
           { status: 400 }
         );
       }
       updates.status = status;
+      updates.remindedAt = null;
+      const nowIso = new Date().toISOString();
+      if (status === "contacted") updates.contactedAt = nowIso;
+      if (status === "won" || status === "lost") updates.closedAt = nowIso;
+      if (status === "new" || status === "contacted") updates.closedAt = null;
+    }
+
+    if (body.dealValuePkr === null || Number.isFinite(Number(body.dealValuePkr))) {
+      updates.dealValuePkr =
+        body.dealValuePkr === null || body.dealValuePkr === ""
+          ? null
+          : Math.max(0, Math.round(Number(body.dealValuePkr)));
+    }
+
+    if (typeof body.lostReason === "string") {
+      updates.lostReason = body.lostReason.trim().slice(0, 200) || null;
+    }
+
+    if (body.contactPhone === null || typeof body.contactPhone === "string") {
+      updates.contactPhone = body.contactPhone ? body.contactPhone.trim() : null;
     }
 
     if (typeof body.notes === "string") {
@@ -36,6 +56,7 @@ export async function PATCH(
 
     if (body.followUpAt === null || typeof body.followUpAt === "string") {
       updates.followUpAt = body.followUpAt;
+      updates.remindedAt = null;
     }
 
     if (body.assignedTo === null || typeof body.assignedTo === "string") {
@@ -52,6 +73,9 @@ export async function PATCH(
           ...updates,
           handoffCount: sql`${leads.handoffCount} + 1`,
           lastHandoffAt: new Date().toISOString(),
+          ...(Number.isInteger(body.replyTemplateId)
+            ? { replyTemplateId: body.replyTemplateId }
+            : {}),
         })
         .where(eq(leads.id, leadId))
         .returning()
@@ -65,7 +89,7 @@ export async function PATCH(
 
     if (Object.keys(updates).length === 0) {
       return NextResponse.json(
-        { error: "Provide status, notes, followUpAt, assignedTo, or recordHandoff" },
+        { error: "Provide status, notes, followUpAt, assignedTo, dealValuePkr, lostReason, contactPhone, or recordHandoff" },
         { status: 400 }
       );
     }

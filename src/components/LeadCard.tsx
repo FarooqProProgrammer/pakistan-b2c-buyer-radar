@@ -2,14 +2,17 @@
 
 import { useState } from "react";
 import {
+  BellRing,
   Check,
   Copy,
   ExternalLink,
   MapPin,
   MessageCircle,
+  Phone,
   Sparkles,
   UserCheck,
   Wallet,
+  X,
 } from "lucide-react";
 import {
   Card,
@@ -31,6 +34,40 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { FreshnessChip, ScoreMeter } from "@/components/lead-ui";
+import { sourceLabel } from "@/lib/sources";
+import { whatsappLink } from "@/lib/lead-quality";
+import type { FreshnessTier } from "@/lib/freshness";
+import { cn } from "@/lib/utils";
+
+export interface TemplateOption {
+  id: number;
+  name: string;
+  language: string;
+  body: string;
+}
+
+export interface LeadOutcome {
+  status: "won" | "lost";
+  dealValuePkr?: number | null;
+  lostReason?: string | null;
+}
+
+const LOST_REASONS = [
+  "Bought elsewhere",
+  "Price too high",
+  "No reply from buyer",
+  "Out of stock",
+  "Not a real buyer",
+  "Delivery not possible",
+];
+
+const ACCENT: Record<FreshnessTier, string> = {
+  hot: "border-l-emerald-500",
+  warm: "border-l-amber-500",
+  cool: "border-l-border",
+  cold: "border-l-transparent",
+};
 
 export interface LeadItem {
   id: number;
@@ -47,6 +84,12 @@ export interface LeadItem {
   duplicateCount?: number;
   handoffCount?: number;
   assignedTo?: string | null;
+  contactPhone?: string | null;
+  dealValuePkr?: number | null;
+  lostReason?: string | null;
+  ageMinutes?: number | null;
+  freshness?: FreshnessTier;
+  hotScore?: number;
   status: string;
   createdAt: string;
   source: string;
@@ -56,18 +99,6 @@ export interface LeadItem {
   body: string;
 }
 
-const SOURCE_LABELS: Record<string, string> = {
-  reddit: "Reddit PK",
-  public_web: "Open Web Scraper",
-  pakwheels: "PakWheels Forums",
-  facebook_public: "Facebook Public",
-  instagram_public: "Instagram Public",
-  x_public: "X / Twitter Public",
-  olx_pk: "OLX Pakistan",
-  serpapi: "SerpAPI",
-  youtube: "YouTube PK",
-};
-
 export function LeadCard({
   lead,
   onStatusChange,
@@ -75,13 +106,17 @@ export function LeadCard({
   onFollowUpSchedule,
   onHandoff,
   onAssign,
+  onClose,
+  templates,
 }: {
   lead: LeadItem;
   onStatusChange: (id: number, status: string) => Promise<void>;
   onNotesSave?: (id: number, notes: string) => Promise<void>;
   onFollowUpSchedule?: (id: number) => Promise<void>;
-  onHandoff?: (id: number) => Promise<void>;
+  onHandoff?: (id: number, templateId?: number) => Promise<void>;
   onAssign?: (id: number, assignedTo: string | null) => Promise<void>;
+  onClose?: (id: number, outcome: LeadOutcome) => Promise<void>;
+  templates?: TemplateOption[];
 }) {
   const [copied, setCopied] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -89,16 +124,57 @@ export function LeadCard({
   const [notes, setNotes] = useState(lead.notes ?? "");
   const [savingNotes, setSavingNotes] = useState(false);
   const [notesSaved, setNotesSaved] = useState(false);
+  const [templateId, setTemplateId] = useState<number | null>(null);
+  const [closing, setClosing] = useState<"won" | "lost" | null>(null);
+  const [dealValue, setDealValue] = useState(
+    lead.budgetPkr ? String(lead.budgetPkr) : ""
+  );
+  const [lostReason, setLostReason] = useState(LOST_REASONS[0]);
 
   const isSlaDue =
     lead.status === "new" &&
     Date.now() - new Date(lead.createdAt).getTime() > 2 * 60 * 60 * 1000;
 
+  const isFollowUpDue =
+    lead.status === "contacted" &&
+    !!lead.followUpAt &&
+    new Date(lead.followUpAt).getTime() <= Date.now();
+
+  function applyTemplate(id: number) {
+    const tpl = templates?.find((t) => t.id === id);
+    if (!tpl) return;
+    setTemplateId(id);
+    setDraftReply(
+      tpl.body
+        .replace(/\{\{\s*product\s*\}\}/gi, lead.extractedProduct ?? "this item")
+        .replace(/\{\{\s*city\s*\}\}/gi, lead.extractedCity ?? "your city")
+    );
+  }
+
   async function handleWhatsAppHandoff() {
-    const text = encodeURIComponent(draftReply || lead.title);
-    window.open(`https://wa.me/?text=${text}`, "_blank", "noopener,noreferrer");
+    window.open(
+      whatsappLink(lead.contactPhone ?? null, draftReply || lead.title),
+      "_blank",
+      "noopener,noreferrer"
+    );
     if (onHandoff) {
-      await onHandoff(lead.id);
+      await onHandoff(lead.id, templateId ?? undefined);
+    }
+  }
+
+  async function confirmClose() {
+    if (!closing || !onClose) return;
+    setUpdating(true);
+    try {
+      await onClose(
+        lead.id,
+        closing === "won"
+          ? { status: "won", dealValuePkr: dealValue ? Number(dealValue) : null }
+          : { status: "lost", lostReason }
+      );
+      setClosing(null);
+    } finally {
+      setUpdating(false);
     }
   }
 
@@ -131,20 +207,18 @@ export function LeadCard({
   }
 
   return (
-    <Card>
-      <CardHeader className="gap-2">
+    <Card
+      className={cn(
+        "border-l-4 transition-shadow hover:shadow-md",
+        ACCENT[lead.freshness ?? "cool"]
+      )}
+    >
+      <CardHeader className="gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge
-              variant={lead.intentScore >= 80 ? "default" : "secondary"}
-              className="font-mono tabular-nums"
-            >
-              Score {lead.intentScore}
-            </Badge>
-            <Badge variant="outline">
-              {SOURCE_LABELS[lead.source] ?? lead.source}
-            </Badge>
-            <Badge variant="outline">{lead.watchlistName}</Badge>
+            <ScoreMeter score={lead.intentScore} />
+            <FreshnessChip minutes={lead.ageMinutes} tier={lead.freshness} />
+            <Badge variant="outline">{sourceLabel(lead.source)}</Badge>
             {lead.extractedCity && (
               <Badge variant="secondary" className="gap-1">
                 <MapPin className="size-3" />
@@ -157,15 +231,35 @@ export function LeadCard({
                 PKR {lead.budgetPkr.toLocaleString()}
               </Badge>
             )}
-            {(lead.duplicateCount ?? 1) > 1 && (
-              <Badge variant="outline" className="tabular-nums">
-                Merged ({lead.duplicateCount} sources)
+            {lead.contactPhone && (
+              <Badge
+                variant="secondary"
+                className="gap-1 tabular-nums"
+                render={<a href={`tel:${lead.contactPhone}`} />}
+              >
+                <Phone className="size-3" />
+                {lead.contactPhone}
               </Badge>
             )}
-            {isSlaDue && <Badge variant="destructive">SLA Due</Badge>}
+            {(lead.duplicateCount ?? 1) > 1 && (
+              <Badge
+                variant="outline"
+                className="tabular-nums"
+                title="The same buyer or request was seen in several places"
+              >
+                Seen {lead.duplicateCount}x
+              </Badge>
+            )}
+            {isSlaDue && <Badge variant="destructive">Waiting over 2h</Badge>}
+            {isFollowUpDue && (
+              <Badge variant="destructive" className="gap-1">
+                <BellRing className="size-3" />
+                Follow-up due
+              </Badge>
+            )}
           </div>
           <div className="flex items-center gap-1.5">
-            {lead.followUpAt && (
+            {lead.followUpAt && !isFollowUpDue && (
               <Badge variant="secondary" className="text-[11px] tabular-nums">
                 Follow-up {new Date(lead.followUpAt).toLocaleDateString()}
               </Badge>
@@ -174,13 +268,16 @@ export function LeadCard({
               variant={
                 lead.status === "won"
                   ? "default"
-                  : lead.status === "dismissed"
+                  : lead.status === "dismissed" || lead.status === "lost"
                     ? "destructive"
                     : "outline"
               }
               className="capitalize"
             >
               {lead.status}
+              {lead.status === "won" && lead.dealValuePkr
+                ? ` · PKR ${lead.dealValuePkr.toLocaleString()}`
+                : ""}
             </Badge>
           </div>
         </div>
@@ -189,7 +286,8 @@ export function LeadCard({
           {lead.title || lead.extractedProduct || "Buyer Intent Post"}
         </CardTitle>
         <CardDescription className="text-xs">
-          {lead.authorHandle} • {new Date(lead.createdAt).toLocaleString()}
+          {lead.authorHandle} · {lead.watchlistName} ·{" "}
+          {new Date(lead.createdAt).toLocaleString()}
         </CardDescription>
       </CardHeader>
 
@@ -207,30 +305,58 @@ export function LeadCard({
           </div>
         )}
 
+        {lead.status === "lost" && lead.lostReason && (
+          <p className="text-xs text-muted-foreground">
+            Lost reason: {lead.lostReason}
+          </p>
+        )}
+
         {lead.suggestedReply && (
           <div className="space-y-2 rounded-md border bg-card p-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-muted-foreground">
-                Draft Reply (Editable • Human-in-the-loop)
+                Draft reply · you review and send it yourself
               </span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleCopy}
-                className="h-7 gap-1.5 text-xs"
-              >
-                {copied ? (
-                  <>
-                    <Check className="size-3" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="size-3" />
-                    Copy Draft Reply
-                  </>
+              <div className="flex items-center gap-2">
+                {templates && templates.length > 0 && (
+                  <Select
+                    items={Object.fromEntries(
+                      templates.map((t) => [String(t.id), t.name])
+                    )}
+                    value={templateId ? String(templateId) : ""}
+                    onValueChange={(v) => v && applyTemplate(Number(v))}
+                  >
+                    <SelectTrigger size="sm" className="h-7 w-44 text-xs">
+                      <SelectValue placeholder="Use a template" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {templates.map((t) => (
+                        <SelectItem key={t.id} value={String(t.id)}>
+                          {t.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 )}
-              </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleCopy}
+                  className="h-7 gap-1.5 text-xs"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="size-3" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="size-3" />
+                      Copy
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
             <Textarea
               value={draftReply}
@@ -246,7 +372,7 @@ export function LeadCard({
             <Input
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Private seller note (e.g. Sent WhatsApp quote PKR 14,500)"
+              placeholder="Private note (e.g. Sent WhatsApp quote PKR 14,500)"
               className="h-8 text-xs"
             />
             <Button
@@ -260,12 +386,65 @@ export function LeadCard({
             </Button>
           </div>
         )}
+
+        {closing && (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed bg-muted/30 p-3">
+            {closing === "won" ? (
+              <>
+                <span className="text-xs font-medium">Deal value (PKR)</span>
+                <Input
+                  type="number"
+                  value={dealValue}
+                  onChange={(e) => setDealValue(e.target.value)}
+                  placeholder="e.g. 14500"
+                  className="h-8 w-36 text-xs"
+                  autoFocus
+                />
+              </>
+            ) : (
+              <>
+                <span className="text-xs font-medium">Why was it lost?</span>
+                <Select
+                  value={lostReason}
+                  onValueChange={(v) => v && setLostReason(v)}
+                >
+                  <SelectTrigger size="sm" className="w-48 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LOST_REASONS.map((r) => (
+                      <SelectItem key={r} value={r}>
+                        {r}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </>
+            )}
+            <Button size="sm" disabled={updating} onClick={confirmClose}>
+              Save outcome
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="Cancel"
+              onClick={() => setClosing(null)}
+            >
+              <X className="size-3.5" />
+            </Button>
+          </div>
+        )}
       </CardContent>
 
       <Separator />
 
       <CardFooter className="flex flex-wrap items-center justify-between gap-2 pt-4">
         <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={handleWhatsAppHandoff}>
+            <MessageCircle className="mr-1.5 size-3.5" />
+            {lead.contactPhone ? "WhatsApp buyer" : "WhatsApp"}
+            {(lead.handoffCount ?? 0) > 0 && ` (${lead.handoffCount})`}
+          </Button>
           <Button
             size="sm"
             variant="outline"
@@ -276,19 +455,15 @@ export function LeadCard({
             <ExternalLink className="mr-1.5 size-3.5" />
             Open Post
           </Button>
-          <Button size="sm" variant="outline" onClick={handleWhatsAppHandoff}>
-            <MessageCircle className="mr-1.5 size-3.5" />
-            WhatsApp
-            {(lead.handoffCount ?? 0) > 0 && ` (${lead.handoffCount})`}
-          </Button>
           {onAssign && (
             <Select
+              items={{ unassigned: "Unassigned", Ali: "Ali", Sara: "Sara", Usman: "Usman" }}
               value={lead.assignedTo ?? "unassigned"}
               onValueChange={(v) =>
                 onAssign(lead.id, !v || v === "unassigned" ? null : v)
               }
             >
-              <SelectTrigger size="sm" className="w-32 text-xs">
+              <SelectTrigger size="sm" className="w-36 text-xs">
                 <UserCheck className="mr-1 size-3 text-muted-foreground" />
                 <SelectValue placeholder="Assign" />
               </SelectTrigger>
@@ -325,9 +500,17 @@ export function LeadCard({
             size="sm"
             variant={lead.status === "won" ? "default" : "outline"}
             disabled={updating}
-            onClick={() => handleStatus("won")}
+            onClick={() => (onClose ? setClosing("won") : handleStatus("won"))}
           >
             Won
+          </Button>
+          <Button
+            size="sm"
+            variant={lead.status === "lost" ? "destructive" : "outline"}
+            disabled={updating}
+            onClick={() => (onClose ? setClosing("lost") : handleStatus("lost"))}
+          >
+            Lost
           </Button>
           <Button
             size="sm"

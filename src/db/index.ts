@@ -211,6 +211,20 @@ function initializeTables(sqlite: SqliteAdapter) {
   if (!colNames.has("assigned_at")) {
     sqlite.exec("ALTER TABLE leads ADD COLUMN assigned_at TEXT");
   }
+  const addedCols: Array<[string, string]> = [
+    ["contact_phone", "TEXT"],
+    ["contacted_at", "TEXT"],
+    ["closed_at", "TEXT"],
+    ["deal_value_pkr", "INTEGER"],
+    ["lost_reason", "TEXT"],
+    ["reply_template_id", "INTEGER"],
+    ["reminded_at", "TEXT"],
+  ];
+  for (const [name, type] of addedCols) {
+    if (!colNames.has(name)) {
+      sqlite.exec(`ALTER TABLE leads ADD COLUMN ${name} ${type}`);
+    }
+  }
 }
 
 export function createDb(dbPath?: string): {

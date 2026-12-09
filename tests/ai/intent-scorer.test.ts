@@ -151,3 +151,58 @@ describe("bilingual buyer intent scorer", () => {
     expect(romanSeller.isBuyer).toBe(false);
   });
 });
+
+describe("expanded Roman Urdu / Urdu / city coverage", () => {
+  beforeEach(() => {
+    delete process.env.OPENAI_API_KEY;
+  });
+
+  it("recognises newer Roman Urdu phrasing", async () => {
+    const res = await scoreBuyerIntent(
+      {
+        source: "facebook_public",
+        title: "Air fryer price btao Pindi mein, COD available?",
+        body: "budget 15k hai",
+      },
+      ["air fryer"]
+    );
+    expect(res.isBuyer).toBe(true);
+    expect(res.extractedCity).toBe("Rawalpindi");
+    expect(res.budgetPkr).toBe(15000);
+  });
+
+  it("recognises Urdu script requests and city names", async () => {
+    const res = await scoreBuyerIntent(
+      { source: "x_public", title: "لاہور میں اچھا موبائل چاہیے", body: "" },
+      ["موبائل"]
+    );
+    expect(res.isBuyer).toBe(true);
+    expect(res.extractedCity).toBe("Lahore");
+  });
+
+  it("rejects business-account authors without buyer phrasing", async () => {
+    const res = await scoreBuyerIntent(
+      {
+        source: "instagram_public",
+        title: "Premium sneakers collection Karachi",
+        body: "Quality shoes",
+        authorHandle: "karachi_shoes_store",
+      },
+      ["sneakers"]
+    );
+    expect(res.isBuyer).toBe(false);
+  });
+
+  it("puts a city-specific delivery ETA in the draft reply", async () => {
+    const res = await scoreBuyerIntent(
+      {
+        source: "reddit",
+        title: "Need a dashcam in Lahore under 20k",
+        body: "Where can I buy?",
+      },
+      ["dashcam"],
+      { name: "Shop", tone: "English", codTerms: "COD" }
+    );
+    expect(res.suggestedReply).toContain("same-day or next-day");
+  });
+});

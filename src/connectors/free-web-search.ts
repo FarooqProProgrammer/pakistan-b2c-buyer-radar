@@ -1,4 +1,5 @@
 import { parseDuckDuckGoHtml } from "./public-web";
+import { expandSearchTerms } from "@/lib/query-expansion";
 import type {
   ConnectorFetchResult,
   RawSignalInput,
@@ -52,30 +53,41 @@ export async function runFreeSiteSearch(params: {
   defaultAuthor: string;
   keywords: string[];
   cities: string[];
+  competitors?: string[];
+  maxQueries?: number;
 }): Promise<ConnectorFetchResult> {
   const { source, siteClause, defaultAuthor, keywords, cities } = params;
+  const competitors = params.competitors ?? [];
   const cleaned = keywords.map((k) => k.trim()).filter(Boolean);
   if (cleaned.length === 0) {
     return { status: "skipped", signals: [], reason: "No keywords provided" };
   }
 
-  const keywordClause = cleaned
-    .slice(0, 3)
-    .map((k) => `"${k}"`)
-    .join(" OR ");
   const cityClause =
     cities.length > 0
       ? ` ${cities.slice(0, 2).join(" OR ")}`
       : " Pakistan";
 
-  const strictQuery = `(${siteClause}) (${keywordClause}) (looking OR need OR buy OR chahiye OR price)${cityClause}`;
+  // Intent / city / budget / competitor variants, in priority order.
+  const expanded = expandSearchTerms({
+    keywords: cleaned,
+    cities,
+    competitors,
+    maxQueries: params.maxQueries ?? 5,
+  });
+  const queries = expanded.map((t) => `(${siteClause}) ${t}`);
+  const keywordClause = cleaned
+    .slice(0, 3)
+    .map((k) => `"${k}"`)
+    .join(" OR ");
   const broadQuery = `(${siteClause}) (${keywordClause})${cityClause}`;
+  queries.push(broadQuery);
 
   const collected = new Map<string, RawSignalInput>();
   let anySuccess = false;
   let lastError = "";
 
-  for (const q of [strictQuery, broadQuery]) {
+  for (const q of queries) {
     if (q === broadQuery && collected.size >= 3) break;
 
     // 1. Free DuckDuckGo HTML search

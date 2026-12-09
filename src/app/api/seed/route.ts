@@ -221,7 +221,12 @@ export async function POST() {
 
   let createdLeads = 0;
 
-  for (const item of DEMO_SIGNALS) {
+  // Spread demo posts across ages so freshness chips and "Hot now" are visible.
+  const DEMO_AGES_MIN = [12, 40, 95, 300, 900, 2000, 4000, 7000];
+
+  for (const [idx, item] of DEMO_SIGNALS.entries()) {
+    const ageMin = DEMO_AGES_MIN[idx % DEMO_AGES_MIN.length];
+    const published = new Date(Date.now() - ageMin * 60_000).toISOString();
     const watchlistId = wlByName.get(item.watchlistName);
     if (!watchlistId) continue;
 
@@ -233,7 +238,7 @@ export async function POST() {
         authorHandle: item.authorHandle,
         title: item.title,
         body: item.body,
-        publishedAt: new Date().toISOString(),
+        publishedAt: published,
       })
       .onConflictDoNothing()
       .run();
@@ -263,6 +268,14 @@ export async function POST() {
         budgetPkr: item.budgetPkr,
         intentReason: item.intentReason,
         suggestedReply: item.suggestedReply,
+        contactPhone: idx === 0 ? "+923001234567" : null,
+        dealValuePkr: item.status === "won" ? (item.budgetPkr ?? null) : null,
+        closedAt: item.status === "won" ? new Date().toISOString() : null,
+        contactedAt:
+          item.status === "contacted" || item.status === "won"
+            ? new Date().toISOString()
+            : null,
+        createdAt: published,
         status: item.status,
       })
       .onConflictDoNothing()

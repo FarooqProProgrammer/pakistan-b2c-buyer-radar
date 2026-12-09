@@ -37,12 +37,24 @@ export default function TemplatesPage() {
   const [body, setBody] = useState("");
   const [saving, setSaving] = useState(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [stats, setStats] = useState<
+    Record<number, { sent: number; won: number; winRatePct: number }>
+  >({});
 
   const loadTemplates = useCallback(async () => {
-    const res = await fetch("/api/templates");
+    const [res, statsRes] = await Promise.all([
+      fetch("/api/templates"),
+      fetch("/api/analytics"),
+    ]);
     if (res.ok) {
       const data = await res.json();
       setTemplates(data.templates ?? []);
+    }
+    if (statsRes.ok) {
+      const a = await statsRes.json();
+      const map: Record<number, { sent: number; won: number; winRatePct: number }> = {};
+      for (const t of a.byTemplate ?? []) map[t.templateId] = t;
+      setStats(map);
     }
   }, []);
 
@@ -157,7 +169,19 @@ export default function TemplatesPage() {
                 <CardHeader className="pb-2">
                   <div className="flex items-center justify-between gap-2">
                     <CardTitle className="text-base">{tpl.name}</CardTitle>
-                    <Badge variant="secondary">{tpl.language}</Badge>
+                    <div className="flex items-center gap-2">
+                      {stats[tpl.id]?.sent ? (
+                        <Badge variant="outline" className="tabular-nums">
+                          Used {stats[tpl.id].sent} · won {stats[tpl.id].won} (
+                          {stats[tpl.id].winRatePct}%)
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-muted-foreground">
+                          Not used yet
+                        </Badge>
+                      )}
+                      <Badge variant="secondary">{tpl.language}</Badge>
+                    </div>
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-3">

@@ -8,6 +8,10 @@ import { facebookPublicConnector } from "./facebook-public";
 import { instagramPublicConnector } from "./instagram-public";
 import { xPublicConnector } from "./x-public";
 import { olxPkConnector } from "./olx-pk";
+import { zameenPkConnector } from "./zameen-pk";
+import { darazPkConnector } from "./daraz-pk";
+import { telegramPublicConnector } from "./telegram-public";
+import { forumsPkConnector } from "./forums-pk";
 
 const CONNECTORS: Record<SourceName, SourceConnector> = {
   reddit: redditConnector,
@@ -17,6 +21,10 @@ const CONNECTORS: Record<SourceName, SourceConnector> = {
   instagram_public: instagramPublicConnector,
   x_public: xPublicConnector,
   olx_pk: olxPkConnector,
+  zameen_pk: zameenPkConnector,
+  daraz_pk: darazPkConnector,
+  telegram_public: telegramPublicConnector,
+  forums_pk: forumsPkConnector,
   serpapi: serpapiConnector,
   youtube: youtubeConnector,
 };

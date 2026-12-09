@@ -6,6 +6,10 @@ export type SourceName =
   | "instagram_public"
   | "x_public"
   | "olx_pk"
+  | "zameen_pk"
+  | "daraz_pk"
+  | "telegram_public"
+  | "forums_pk"
   | "serpapi"
   | "youtube";
 
@@ -32,6 +36,8 @@ export interface SourceConnector {
   fetchSignals(params: {
     keywords: string[];
     cities: string[];
+    /** Competitor names; used to build "alternative to X" / complaint queries. */
+    competitors?: string[];
     since?: Date;
   }): Promise<ConnectorFetchResult>;
 }

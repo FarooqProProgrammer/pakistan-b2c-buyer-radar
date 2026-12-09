@@ -45,6 +45,10 @@ const SOURCE_OPTIONS = [
   { id: "instagram_public", label: "Instagram Public Posts & Reels (Free)" },
   { id: "x_public", label: "X / Twitter Public PK Posts (Free)" },
   { id: "olx_pk", label: "OLX Pakistan Wanted Posts (Free)" },
+  { id: "zameen_pk", label: "Zameen.com Wanted / Forum Posts (Free)" },
+  { id: "daraz_pk", label: "Daraz Q&A and Reviews (Free)" },
+  { id: "telegram_public", label: "Telegram Public Channels (Free)" },
+  { id: "forums_pk", label: "Quora & Urdu Forums (Free)" },
   { id: "serpapi", label: "SerpAPI (Google Indexed Posts)" },
   { id: "youtube", label: "YouTube PK Comments" },
 ] as const;

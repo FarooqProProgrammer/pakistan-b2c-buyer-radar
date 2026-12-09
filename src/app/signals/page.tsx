@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, RefreshCw, Search } from "lucide-react";
 import { Nav } from "@/components/Nav";
+import { SOURCE_OPTIONS } from "@/lib/sources";
 import {
   Card,
   CardContent,
@@ -119,15 +120,11 @@ export default function SignalsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All sources</SelectItem>
-                <SelectItem value="reddit">Reddit PK</SelectItem>
-                <SelectItem value="public_web">Open Web Scraper</SelectItem>
-                <SelectItem value="pakwheels">PakWheels Forums</SelectItem>
-                <SelectItem value="facebook_public">Facebook Public</SelectItem>
-                <SelectItem value="instagram_public">Instagram Public</SelectItem>
-                <SelectItem value="x_public">X / Twitter Public</SelectItem>
-                <SelectItem value="olx_pk">OLX Pakistan</SelectItem>
-                <SelectItem value="serpapi">SerpAPI</SelectItem>
-                <SelectItem value="youtube">YouTube PK</SelectItem>
+                {SOURCE_OPTIONS.map((o) => (
+                  <SelectItem key={o.id} value={o.id}>
+                    {o.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </CardContent>

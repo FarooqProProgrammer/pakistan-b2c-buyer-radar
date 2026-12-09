@@ -122,8 +122,10 @@ export async function dispatchLeadAlerts(params: {
 export async function dispatchDigestAlert(params: {
   summaryText: string;
   configs: AlertConfig[];
+  event?: string;
 }): Promise<{ sent: number; failed: number }> {
   const { summaryText, configs } = params;
+  const event = params.event ?? "buyer_radar.daily_digest";
   let sent = 0;
   let failed = 0;
 
@@ -157,7 +159,7 @@ export async function dispatchDigestAlert(params: {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            event: "buyer_radar.daily_digest",
+            event,
             summaryText,
           }),
         });

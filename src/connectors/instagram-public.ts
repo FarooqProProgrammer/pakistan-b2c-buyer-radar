@@ -7,13 +7,14 @@ export const instagramPublicConnector: SourceConnector = {
   isConfigured() {
     return true;
   },
-  async fetchSignals({ keywords, cities }) {
+  async fetchSignals({ keywords, cities, competitors }) {
     return runFreeSiteSearch({
       source: "instagram_public",
       siteClause: "site:instagram.com",
       defaultAuthor: "ig-public",
       keywords,
       cities,
+      competitors,
     });
   },
 };

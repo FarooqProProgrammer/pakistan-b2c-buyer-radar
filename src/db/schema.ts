@@ -67,6 +67,13 @@ export const leads = sqliteTable(
     lastHandoffAt: text("last_handoff_at"),
     assignedTo: text("assigned_to"),
     assignedAt: text("assigned_at"),
+    contactPhone: text("contact_phone"),
+    contactedAt: text("contacted_at"),
+    closedAt: text("closed_at"),
+    dealValuePkr: integer("deal_value_pkr"),
+    lostReason: text("lost_reason"),
+    replyTemplateId: integer("reply_template_id"),
+    remindedAt: text("reminded_at"),
     status: text("status").notNull().default("new"),
     alertedAt: text("alerted_at"),
     createdAt: text("created_at")

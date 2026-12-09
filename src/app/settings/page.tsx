@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Bell, CheckCircle2, AlertCircle, Plus, ShieldBan, Trash2 } from "lucide-react";
 import { Nav } from "@/components/Nav";
+import { HealthDot, type SourceHealthItem } from "@/components/lead-ui";
 import {
   Card,
   CardContent,
@@ -72,6 +73,7 @@ interface SuppressionRow {
 export default function SettingsPage() {
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([]);
   const [jobRuns, setJobRuns] = useState<JobRunRow[]>([]);
+  const [health, setHealth] = useState<Record<string, SourceHealthItem>>({});
   const [inngestMode, setInngestMode] = useState<string>("inline_fallback");
   const [leadStats, setLeadStats] = useState<LeadStats>({
     bySource: [],
@@ -99,6 +101,14 @@ export default function SettingsPage() {
     setJobRuns(data.jobRuns ?? []);
     if (data.inngestMode) setInngestMode(data.inngestMode);
     if (data.leadStats) setLeadStats(data.leadStats);
+
+    const healthRes = await fetch("/api/health");
+    if (healthRes.ok) {
+      const h = await healthRes.json();
+      const map: Record<string, SourceHealthItem> = {};
+      for (const item of h.sources ?? []) map[item.source] = item;
+      setHealth(map);
+    }
 
     const supRes = await fetch("/api/suppressions");
     if (supRes.ok) {
@@ -245,6 +255,10 @@ export default function SettingsPage() {
                       {c.name}
                     </CardDescription>
                   </div>
+                  <div className="flex flex-col items-end gap-1.5">
+                  {c.configured && (
+                    <HealthDot status={health[c.name]?.status ?? "idle"} />
+                  )}
                   <Badge
                     variant={c.configured ? "default" : "secondary"}
                     className="gap-1"
@@ -261,8 +275,20 @@ export default function SettingsPage() {
                       </>
                     )}
                   </Badge>
+                  </div>
                 </CardHeader>
-                <CardContent className="text-xs text-muted-foreground">
+                <CardContent className="space-y-1 text-xs text-muted-foreground">
+                  {health[c.name]?.status === "down" && (
+                    <p className="text-destructive">
+                      Last run failed: {health[c.name].lastError ?? "unknown error"}
+                    </p>
+                  )}
+                  {health[c.name]?.status === "degraded" && (
+                    <p className="text-amber-600 dark:text-amber-400">
+                      Returned nothing for {health[c.name].consecutiveEmpty} runs.
+                      The scraper may be broken.
+                    </p>
+                  )}
                   {c.name === "serpapi" || c.name === "youtube"
                     ? "Optional connector — configure API key in .env to enable."
                     : "Free real-time open-source connector ready out of the box."}

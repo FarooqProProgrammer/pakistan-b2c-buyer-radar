@@ -7,13 +7,14 @@ export const olxPkConnector: SourceConnector = {
   isConfigured() {
     return true;
   },
-  async fetchSignals({ keywords, cities }) {
+  async fetchSignals({ keywords, cities, competitors }) {
     return runFreeSiteSearch({
       source: "olx_pk",
       siteClause: "site:olx.com.pk",
       defaultAuthor: "olx-pk",
       keywords,
       cities,
+      competitors,
     });
   },
 };

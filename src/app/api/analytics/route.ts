@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { leads, rawSignals } from "@/db/schema";
+import { leads, rawSignals, replyTemplates } from "@/db/schema";
 
 export async function GET() {
   const db = getDb();
@@ -16,6 +16,12 @@ export async function GET() {
       city: leads.extractedCity,
       product: leads.extractedProduct,
       source: rawSignals.source,
+      createdAt: leads.createdAt,
+      contactedAt: leads.contactedAt,
+      dealValuePkr: leads.dealValuePkr,
+      lostReason: leads.lostReason,
+      handoffCount: leads.handoffCount,
+      templateId: leads.replyTemplateId,
     })
     .from(leads)
     .innerJoin(rawSignals, eq(leads.rawSignalId, rawSignals.id))
@@ -32,13 +38,76 @@ export async function GET() {
         )
       : 0;
 
+  const lostLeads = allLeads.filter((l) => l.status === "lost").length;
+  const closed = wonLeads + lostLeads;
+  const winRatePct = closed > 0 ? Math.round((wonLeads / closed) * 100) : 0;
+  const revenuePkr = allLeads.reduce(
+    (a, l) => a + (l.status === "won" ? (l.dealValuePkr ?? 0) : 0),
+    0
+  );
+  const responseMins = allLeads
+    .filter((l) => l.contactedAt)
+    .map(
+      (l) =>
+        (new Date(l.contactedAt as string).getTime() -
+          new Date(l.createdAt).getTime()) /
+        60_000
+    )
+    .filter((m) => m >= 0);
+  const avgResponseMinutes =
+    responseMins.length > 0
+      ? Math.round(responseMins.reduce((a, b) => a + b, 0) / responseMins.length)
+      : null;
+  const funnel = {
+    found: totalLeads,
+    contacted: allLeads.filter((l) =>
+      ["contacted", "won", "lost"].includes(l.status)
+    ).length,
+    won: wonLeads,
+    lost: lostLeads,
+  };
+  const lostReasonMap = new Map<string, number>();
+  for (const l of allLeads) {
+    if (l.status !== "lost") continue;
+    const r = l.lostReason?.trim() || "No reason given";
+    lostReasonMap.set(r, (lostReasonMap.get(r) ?? 0) + 1);
+  }
+
+  const templateRows = db.select().from(replyTemplates).all();
+  const byTemplate = templateRows
+    .map((t) => {
+      const used = allLeads.filter((l) => l.templateId === t.id);
+      const won = used.filter((l) => l.status === "won");
+      const contacted = used.filter((l) =>
+        ["contacted", "won", "lost"].includes(l.status)
+      );
+      return {
+        templateId: t.id,
+        name: t.name,
+        language: t.language,
+        sent: used.length,
+        contacted: contacted.length,
+        won: won.length,
+        winRatePct: used.length > 0 ? Math.round((won.length / used.length) * 100) : 0,
+        revenuePkr: won.reduce((a, l) => a + (l.dealValuePkr ?? 0), 0),
+      };
+    })
+    .sort((a, b) => b.won - a.won || b.sent - a.sent);
+
   const byCityMap = new Map<
     string,
     { city: string; total: number; won: number; budgetPkr: number }
   >();
   const bySourceMap = new Map<
     string,
-    { source: string; total: number; won: number; scoreSum: number }
+    {
+      source: string;
+      total: number;
+      won: number;
+      lost: number;
+      scoreSum: number;
+      revenuePkr: number;
+    }
   >();
   const byProductMap = new Map<
     string,
@@ -57,10 +126,16 @@ export async function GET() {
       source: l.source,
       total: 0,
       won: 0,
+      lost: 0,
       scoreSum: 0,
+      revenuePkr: 0,
     };
     s.total++;
-    if (l.status === "won") s.won++;
+    if (l.status === "won") {
+      s.won++;
+      s.revenuePkr += l.dealValuePkr ?? 0;
+    }
+    if (l.status === "lost") s.lost++;
     s.scoreSum += l.intentScore;
     bySourceMap.set(l.source, s);
 
@@ -85,13 +160,26 @@ export async function GET() {
       contactedLeads,
       avgScore,
       totalBudgetPkr,
+      lostLeads,
+      winRatePct,
+      revenuePkr,
+      avgResponseMinutes,
     },
+    funnel,
+    byTemplate,
+    lostReasons: Array.from(lostReasonMap.entries())
+      .map(([reason, count]) => ({ reason, count }))
+      .sort((a, b) => b.count - a.count),
     byCity: Array.from(byCityMap.values()).sort((a, b) => b.total - a.total),
     bySource: Array.from(bySourceMap.values())
       .map((s) => ({
         source: s.source,
         total: s.total,
         won: s.won,
+        lost: s.lost,
+        revenuePkr: s.revenuePkr,
+        winRatePct:
+          s.won + s.lost > 0 ? Math.round((s.won / (s.won + s.lost)) * 100) : 0,
         avgScore: s.total > 0 ? Math.round(s.scoreSum / s.total) : 0,
       }))
       .sort((a, b) => b.total - a.total),
