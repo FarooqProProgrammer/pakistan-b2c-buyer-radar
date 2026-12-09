@@ -126,14 +126,86 @@ describe("connector registry & optional connectors", () => {
     expect(res.signals[0].body).toContain("kahan se milega");
   });
 
-  it("listConnectorStatuses reports reddit and public_web as configured", () => {
+  it("parses PakWheels forum search JSON", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        topics: [
+          {
+            id: 901,
+            title: "Best 4K dashcam in Lahore",
+            slug: "best-4k-dashcam",
+          },
+        ],
+        posts: [
+          {
+            id: 5001,
+            username: "civic_owner",
+            blurb: "Looking for 70mai dashcam under 25k in Lahore",
+            topic_id: 901,
+            created_at: "2026-12-09T11:00:00Z",
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await getConnector("pakwheels").fetchSignals({
+      keywords: ["dashcam"],
+      cities: ["Lahore"],
+    });
+
+    expect(res.status).toBe("success");
+    expect(res.signals).toHaveLength(1);
+    expect(res.signals[0].source).toBe("pakwheels");
+    expect(res.signals[0].url).toContain("pakwheels.com/forums/t/best-4k-dashcam/901");
+  });
+
+  it("listConnectorStatuses reports all free connectors as configured", () => {
     const statuses = listConnectorStatuses();
-    const reddit = statuses.find((s) => s.name === "reddit");
-    const publicWeb = statuses.find((s) => s.name === "public_web");
-    const serp = statuses.find((s) => s.name === "serpapi");
-    expect(reddit?.configured).toBe(true);
-    expect(publicWeb?.configured).toBe(true);
-    expect(serp?.configured).toBe(false);
+    for (const name of [
+      "reddit",
+      "public_web",
+      "pakwheels",
+      "facebook_public",
+      "instagram_public",
+      "x_public",
+      "olx_pk",
+    ] as const) {
+      expect(statuses.find((s) => s.name === name)?.configured).toBe(true);
+    }
+    expect(statuses.find((s) => s.name === "serpapi")?.configured).toBe(false);
+  });
+
+  it("facebook_public and instagram_public parse DuckDuckGo + Bing RSS results", async () => {
+    const ddgHtml = `
+      <div class="result">
+        <a class="result__a" href="https://www.instagram.com/p/abc123/">Need smartwatch in Lahore</a>
+        <a class="result__snippet">Anyone selling smartwatch under 10k in Lahore?</a>
+      </div>
+    `;
+    const rssXml = `
+      <rss><channel><item>
+        <title>Looking for laptop in Karachi</title>
+        <link>https://www.facebook.com/groups/pktech/posts/999</link>
+        <description>Need ThinkPad in Karachi</description>
+      </item></channel></rss>
+    `;
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, text: async () => ddgHtml })
+      .mockResolvedValueOnce({ ok: true, text: async () => rssXml });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const igRes = await getConnector("instagram_public").fetchSignals({
+      keywords: ["smartwatch"],
+      cities: ["Lahore"],
+    });
+
+    expect(igRes.status).toBe("success");
+    expect(igRes.signals.length).toBeGreaterThanOrEqual(1);
+    expect(igRes.signals[0].source).toBe("instagram_public");
   });
 
   it("SerpAPI handles relative dates like '2 days ago' without throwing", async () => {

@@ -97,38 +97,44 @@ export const redditConnector: SourceConnector = {
       return { status: "skipped", signals: [], reason: "No keywords provided" };
     }
 
-    const query = queries[0];
     const seen = new Set<string>();
     const allSignals: RawSignalInput[] = [];
     let errors = 0;
 
-    for (const sub of PAKISTAN_SUBREDDITS) {
-      try {
-        const url = `https://www.reddit.com/r/${sub}/search.json?q=${encodeURIComponent(
-          query
-        )}&restrict_sr=1&sort=new&limit=25`;
+    // Try intent-scoped query first, then broader keyword query if < 5 signals found
+    const queriesToRun = queries.slice(0, 2);
+    for (let qi = 0; qi < queriesToRun.length; qi++) {
+      if (qi > 0 && allSignals.length >= 5) break;
+      const query = queriesToRun[qi];
 
-        const res = await fetch(url, {
-          headers: {
-            "User-Agent": "PakistanBuyerRadar/1.0 (B2C intent monitor)",
-          },
-        });
+      for (const sub of PAKISTAN_SUBREDDITS) {
+        try {
+          const url = `https://www.reddit.com/r/${sub}/search.json?q=${encodeURIComponent(
+            query
+          )}&restrict_sr=1&sort=new&limit=25`;
 
-        if (!res.ok) {
-          errors++;
-          continue;
-        }
+          const res = await fetch(url, {
+            headers: {
+              "User-Agent": "PakistanBuyerRadar/1.0 (B2C intent monitor)",
+            },
+          });
 
-        const json = await res.json();
-        const parsed = parseRedditListing(json);
-        for (const sig of parsed) {
-          if (!seen.has(sig.externalId)) {
-            seen.add(sig.externalId);
-            allSignals.push(sig);
+          if (!res.ok) {
+            errors++;
+            continue;
           }
+
+          const json = await res.json();
+          const parsed = parseRedditListing(json);
+          for (const sig of parsed) {
+            if (!seen.has(sig.externalId)) {
+              seen.add(sig.externalId);
+              allSignals.push(sig);
+            }
+          }
+        } catch {
+          errors++;
         }
-      } catch {
-        errors++;
       }
     }
 

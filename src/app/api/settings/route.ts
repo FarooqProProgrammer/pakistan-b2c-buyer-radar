@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { alertConfigs, jobRuns } from "@/db/schema";
+import { alertConfigs, jobRuns, leads, rawSignals } from "@/db/schema";
 import { listConnectorStatuses } from "@/connectors/registry";
 
 export async function GET() {
@@ -19,10 +19,49 @@ export async function GET() {
     .orderBy(desc(alertConfigs.createdAt))
     .all();
 
+  const allLeads = db
+    .select({
+      status: leads.status,
+      city: leads.extractedCity,
+      source: rawSignals.source,
+    })
+    .from(leads)
+    .innerJoin(rawSignals, eq(leads.rawSignalId, rawSignals.id))
+    .all();
+
+  const bySource = new Map<string, { total: number; won: number }>();
+  const byCity = new Map<string, { total: number; won: number }>();
+
+  for (const row of allLeads) {
+    const src = bySource.get(row.source) ?? { total: 0, won: 0 };
+    src.total++;
+    if (row.status === "won") src.won++;
+    bySource.set(row.source, src);
+
+    const cityName = row.city ?? "Unspecified";
+    const c = byCity.get(cityName) ?? { total: 0, won: 0 };
+    c.total++;
+    if (row.status === "won") c.won++;
+    byCity.set(cityName, c);
+  }
+
   return NextResponse.json({
     connectors,
     jobRuns: recentRuns,
     alertConfigs: alerts,
+    inngestMode: process.env.INNGEST_EVENT_KEY?.trim()
+      ? "inngest"
+      : "inline_fallback",
+    leadStats: {
+      bySource: Array.from(bySource.entries()).map(([source, counts]) => ({
+        source,
+        ...counts,
+      })),
+      byCity: Array.from(byCity.entries()).map(([city, counts]) => ({
+        city,
+        ...counts,
+      })),
+    },
   });
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bell, CheckCircle2, AlertCircle } from "lucide-react";
+import { Bell, CheckCircle2, AlertCircle, Plus, ShieldBan, Trash2 } from "lucide-react";
 import { Nav } from "@/components/Nav";
 import {
   Card,
@@ -14,6 +14,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -50,9 +57,26 @@ interface AlertConfigRow {
   isEnabled: boolean;
 }
 
+interface LeadStats {
+  bySource: Array<{ source: string; total: number; won: number }>;
+  byCity: Array<{ city: string; total: number; won: number }>;
+}
+
+interface SuppressionRow {
+  id: number;
+  ruleType: string;
+  pattern: string;
+  reason: string;
+}
+
 export default function SettingsPage() {
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([]);
   const [jobRuns, setJobRuns] = useState<JobRunRow[]>([]);
+  const [inngestMode, setInngestMode] = useState<string>("inline_fallback");
+  const [leadStats, setLeadStats] = useState<LeadStats>({
+    bySource: [],
+    byCity: [],
+  });
   const [telegramTarget, setTelegramTarget] = useState("");
   const [telegramMinScore, setTelegramMinScore] = useState(70);
   const [telegramEnabled, setTelegramEnabled] = useState(true);
@@ -62,6 +86,10 @@ export default function SettingsPage() {
   const [webhookEnabled, setWebhookEnabled] = useState(true);
 
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [suppressions, setSuppressions] = useState<SuppressionRow[]>([]);
+  const [ruleType, setRuleType] = useState("keyword");
+  const [rulePattern, setRulePattern] = useState("");
+  const [ruleReason, setRuleReason] = useState("");
 
   const loadSettings = useCallback(async () => {
     const res = await fetch("/api/settings");
@@ -69,6 +97,14 @@ export default function SettingsPage() {
     const data = await res.json();
     setConnectors(data.connectors ?? []);
     setJobRuns(data.jobRuns ?? []);
+    if (data.inngestMode) setInngestMode(data.inngestMode);
+    if (data.leadStats) setLeadStats(data.leadStats);
+
+    const supRes = await fetch("/api/suppressions");
+    if (supRes.ok) {
+      const supData = await supRes.json();
+      setSuppressions(supData.rules ?? []);
+    }
 
     const configs = (data.alertConfigs ?? []) as AlertConfigRow[];
     const tg = configs.find((c) => c.channel === "telegram");
@@ -121,6 +157,32 @@ export default function SettingsPage() {
     }
   }
 
+  async function handleAddSuppression(e: React.FormEvent) {
+    e.preventDefault();
+    if (!rulePattern.trim()) return;
+    const res = await fetch("/api/suppressions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ruleType,
+        pattern: rulePattern.trim(),
+        reason: ruleReason.trim(),
+      }),
+    });
+    if (res.ok) {
+      setRulePattern("");
+      setRuleReason("");
+      await loadSettings();
+    }
+  }
+
+  async function handleDeleteSuppression(id: number) {
+    const res = await fetch(`/api/suppressions?id=${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setSuppressions((prev) => prev.filter((s) => s.id !== id));
+    }
+  }
+
   async function sendTestAlert() {
     setFeedback(null);
     const res = await fetch("/api/settings/test-alert", { method: "POST" });
@@ -131,6 +193,19 @@ export default function SettingsPage() {
       );
     } else {
       setFeedback(data.error ?? "Failed to send test alert.");
+    }
+  }
+
+  async function sendDailyDigestNow() {
+    setFeedback(null);
+    const res = await fetch("/api/settings/digest", { method: "POST" });
+    const data = await res.json();
+    if (res.ok) {
+      setFeedback(
+        `Daily digest sent: ${data.sent} delivered, ${data.failed} failed (${data.summary?.totalLeads ?? 0} leads).`
+      );
+    } else {
+      setFeedback("Failed to send daily digest.");
     }
   }
 
@@ -149,9 +224,17 @@ export default function SettingsPage() {
 
         {/* Connectors Grid (Mobbin Rox / LangChain Integrations style) */}
         <section className="space-y-3">
-          <h2 className="text-sm font-medium text-muted-foreground">
-            Data sources
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-medium text-muted-foreground">
+              Data sources
+            </h2>
+            <Badge variant={inngestMode === "inngest" ? "default" : "secondary"}>
+              Scheduler:{" "}
+              {inngestMode === "inngest"
+                ? "Inngest Cron Active"
+                : "Inline Fallback Mode"}
+            </Badge>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             {connectors.map((c) => (
               <Card key={c.name}>
@@ -180,9 +263,9 @@ export default function SettingsPage() {
                   </Badge>
                 </CardHeader>
                 <CardContent className="text-xs text-muted-foreground">
-                  {c.name === "reddit" || c.name === "public_web"
-                    ? "Open-source / zero-key connector ready out of the box."
-                    : "Optional connector — configure API key in .env to enable."}
+                  {c.name === "serpapi" || c.name === "youtube"
+                    ? "Optional connector — configure API key in .env to enable."
+                    : "Free real-time open-source connector ready out of the box."}
                 </CardContent>
               </Card>
             ))}
@@ -191,14 +274,19 @@ export default function SettingsPage() {
 
         {/* Alert Channels */}
         <section className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium text-muted-foreground">
               Alert channels
             </h2>
-            <Button size="sm" variant="outline" onClick={sendTestAlert}>
-              <Bell className="mr-1.5 size-3.5" />
-              Send Test Alert
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={sendDailyDigestNow}>
+                Send Daily Digest Now
+              </Button>
+              <Button size="sm" variant="outline" onClick={sendTestAlert}>
+                <Bell className="mr-1.5 size-3.5" />
+                Send Test Alert
+              </Button>
+            </div>
           </div>
 
           {feedback && (
@@ -299,6 +387,82 @@ export default function SettingsPage() {
           </Card>
         </section>
 
+        {/* Suppression & Blocklist Rules (from Sellbird Safety Guards) */}
+        <section className="space-y-3">
+          <div className="flex items-center gap-2">
+            <ShieldBan className="size-4 text-muted-foreground" />
+            <h2 className="text-sm font-medium text-muted-foreground">
+              Suppression & blocklist rules
+            </h2>
+          </div>
+          <Card>
+            <CardContent className="space-y-4 pt-6">
+              <form
+                onSubmit={handleAddSuppression}
+                className="grid gap-3 sm:grid-cols-4"
+              >
+                <Select
+                  value={ruleType}
+                  onValueChange={(v) => setRuleType(v ?? "keyword")}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="keyword">Keyword</SelectItem>
+                    <SelectItem value="author">Author Handle</SelectItem>
+                    <SelectItem value="domain">Domain / URL</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Input
+                  placeholder="Pattern (e.g. wholesale_pk)"
+                  value={rulePattern}
+                  onChange={(e) => setRulePattern(e.target.value)}
+                  required
+                />
+                <Input
+                  placeholder="Reason (optional)"
+                  value={ruleReason}
+                  onChange={(e) => setRuleReason(e.target.value)}
+                />
+                <Button type="submit">
+                  <Plus className="mr-1.5 size-4" />
+                  Block Pattern
+                </Button>
+              </form>
+
+              {suppressions.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No suppression rules configured yet.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {suppressions.map((r) => (
+                    <Badge
+                      key={r.id}
+                      variant="secondary"
+                      className="gap-1.5 py-1 pr-1.5"
+                    >
+                      <span className="font-mono text-[11px]">
+                        {r.ruleType}:
+                      </span>
+                      <span>{r.pattern}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSuppression(r.id)}
+                        className="ml-1 rounded hover:text-destructive"
+                        aria-label={`Remove ${r.pattern}`}
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </section>
+
         {/* Recent Job Runs Table */}
         <section className="space-y-3">
           <h2 className="text-sm font-medium text-muted-foreground">
@@ -360,6 +524,54 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
         </section>
+
+        {/* Conversion Breakdown by Source & City */}
+        {(leadStats.bySource.length > 0 || leadStats.byCity.length > 0) && (
+          <section className="space-y-3">
+            <h2 className="text-sm font-medium text-muted-foreground">
+              Lead conversion breakdown
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">By Source</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {leadStats.bySource.map((row) => (
+                    <div
+                      key={row.source}
+                      className="flex items-center justify-between text-sm"
+                    >
+                      <span className="font-mono text-xs">{row.source}</span>
+                      <span className="tabular-nums text-muted-foreground">
+                        {row.total} leads ({row.won} won)
+                      </span>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">By City</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {leadStats.byCity.map((row) => (
+                    <div
+                      key={row.city}
+                      className="flex items-center justify-between text-sm"
+                    >
+                      <span>{row.city}</span>
+                      <span className="tabular-nums text-muted-foreground">
+                        {row.total} leads ({row.won} won)
+                      </span>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            </div>
+          </section>
+        )}
       </div>
     </Nav>
   );

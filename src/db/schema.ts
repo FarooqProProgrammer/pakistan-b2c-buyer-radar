@@ -59,6 +59,14 @@ export const leads = sqliteTable(
     budgetPkr: integer("budget_pkr"),
     intentReason: text("intent_reason").notNull().default(""),
     suggestedReply: text("suggested_reply").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    followUpAt: text("follow_up_at"),
+    clusterKey: text("cluster_key"),
+    duplicateCount: integer("duplicate_count").notNull().default(1),
+    handoffCount: integer("handoff_count").notNull().default(0),
+    lastHandoffAt: text("last_handoff_at"),
+    assignedTo: text("assigned_to"),
+    assignedAt: text("assigned_at"),
     status: text("status").notNull().default("new"),
     alertedAt: text("alerted_at"),
     createdAt: text("created_at")
@@ -125,6 +133,55 @@ export const signalEvaluations = sqliteTable(
   ]
 );
 
+export const replyTemplates = sqliteTable("reply_templates", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  language: text("language").notNull().default("English"),
+  body: text("body").notNull(),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export const storeProfiles = sqliteTable("store_profiles", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  tone: text("tone").notNull().default("Bilingual"),
+  codTerms: text("cod_terms")
+    .notNull()
+    .default("Cash on Delivery across Pakistan"),
+  storeUrl: text("store_url").notNull().default(""),
+  objectionHandler: text("objection_handler")
+    .notNull()
+    .default("100% original sealed with 7-day replacement"),
+  isDefault: integer("is_default", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export const suppressionRules = sqliteTable("suppression_rules", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  ruleType: text("rule_type").notNull(), // author | keyword | domain
+  pattern: text("pattern").notNull(),
+  reason: text("reason").notNull().default(""),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export const competitorMonitors = sqliteTable("competitor_monitors", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  competitorName: text("competitor_name").notNull(),
+  keywordsJson: text("keywords_json").notNull(),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
 export type Watchlist = typeof watchlists.$inferSelect;
 export type NewWatchlist = typeof watchlists.$inferInsert;
 export type RawSignal = typeof rawSignals.$inferSelect;
@@ -135,3 +192,11 @@ export type AlertConfig = typeof alertConfigs.$inferSelect;
 export type NewAlertConfig = typeof alertConfigs.$inferInsert;
 export type JobRun = typeof jobRuns.$inferSelect;
 export type NewJobRun = typeof jobRuns.$inferInsert;
+export type ReplyTemplate = typeof replyTemplates.$inferSelect;
+export type NewReplyTemplate = typeof replyTemplates.$inferInsert;
+export type StoreProfile = typeof storeProfiles.$inferSelect;
+export type NewStoreProfile = typeof storeProfiles.$inferInsert;
+export type SuppressionRule = typeof suppressionRules.$inferSelect;
+export type NewSuppressionRule = typeof suppressionRules.$inferInsert;
+export type CompetitorMonitor = typeof competitorMonitors.$inferSelect;
+export type NewCompetitorMonitor = typeof competitorMonitors.$inferInsert;

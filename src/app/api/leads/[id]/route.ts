@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { leads } from "@/db/schema";
 
@@ -17,18 +17,62 @@ export async function PATCH(
 
   try {
     const body = await req.json();
-    const status = typeof body.status === "string" ? body.status.trim() : "";
-    if (!ALLOWED_STATUSES.has(status)) {
+    const updates: Partial<typeof leads.$inferInsert> = {};
+
+    if (body.status !== undefined) {
+      const status = typeof body.status === "string" ? body.status.trim() : "";
+      if (!ALLOWED_STATUSES.has(status)) {
+        return NextResponse.json(
+          { error: "Invalid status. Must be new, contacted, won, or dismissed." },
+          { status: 400 }
+        );
+      }
+      updates.status = status;
+    }
+
+    if (typeof body.notes === "string") {
+      updates.notes = body.notes;
+    }
+
+    if (body.followUpAt === null || typeof body.followUpAt === "string") {
+      updates.followUpAt = body.followUpAt;
+    }
+
+    if (body.assignedTo === null || typeof body.assignedTo === "string") {
+      updates.assignedTo = body.assignedTo ? body.assignedTo.trim() : null;
+      updates.assignedAt = body.assignedTo ? new Date().toISOString() : null;
+    }
+
+    const db = getDb();
+
+    if (body.recordHandoff === true) {
+      const updated = db
+        .update(leads)
+        .set({
+          ...updates,
+          handoffCount: sql`${leads.handoffCount} + 1`,
+          lastHandoffAt: new Date().toISOString(),
+        })
+        .where(eq(leads.id, leadId))
+        .returning()
+        .get();
+
+      if (!updated) {
+        return NextResponse.json({ error: "Lead not found" }, { status: 404 });
+      }
+      return NextResponse.json({ lead: updated });
+    }
+
+    if (Object.keys(updates).length === 0) {
       return NextResponse.json(
-        { error: "Invalid status. Must be new, contacted, won, or dismissed." },
+        { error: "Provide status, notes, followUpAt, assignedTo, or recordHandoff" },
         { status: 400 }
       );
     }
 
-    const db = getDb();
     const updated = db
       .update(leads)
-      .set({ status })
+      .set(updates)
       .where(eq(leads.id, leadId))
       .returning()
       .get();

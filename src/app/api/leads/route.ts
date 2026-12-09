@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, gte, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, lte, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { leads, rawSignals, watchlists } from "@/db/schema";
 
@@ -10,6 +10,13 @@ export async function GET(req: Request) {
   const source = searchParams.get("source")?.trim();
   const minScoreRaw = searchParams.get("minScore");
   const watchlistIdRaw = searchParams.get("watchlistId");
+  const assignedTo = searchParams.get("assignedTo")?.trim();
+  const dateFrom = searchParams.get("dateFrom")?.trim();
+  const dateTo = searchParams.get("dateTo")?.trim();
+  const minBudgetRaw = searchParams.get("minBudget")?.trim();
+  const maxBudgetRaw = searchParams.get("maxBudget")?.trim();
+  const hasBudget = searchParams.get("hasBudget") === "true";
+  const sortBy = searchParams.get("sortBy")?.trim() || "score_desc";
 
   const conditions: SQL[] = [];
   if (status && status !== "all") {
@@ -33,6 +40,30 @@ export async function GET(req: Request) {
       conditions.push(eq(leads.watchlistId, watchlistId));
     }
   }
+  if (assignedTo && assignedTo !== "all") {
+    conditions.push(eq(leads.assignedTo, assignedTo));
+  }
+  if (dateFrom) {
+    conditions.push(gte(leads.createdAt, `${dateFrom}T00:00:00.000Z`));
+  }
+  if (dateTo) {
+    conditions.push(lte(leads.createdAt, `${dateTo}T23:59:59.999Z`));
+  }
+  if (hasBudget) {
+    conditions.push(isNotNull(leads.budgetPkr));
+  }
+  if (minBudgetRaw) {
+    const minBudget = Number(minBudgetRaw);
+    if (!Number.isNaN(minBudget) && minBudget > 0) {
+      conditions.push(gte(leads.budgetPkr, minBudget));
+    }
+  }
+  if (maxBudgetRaw) {
+    const maxBudget = Number(maxBudgetRaw);
+    if (!Number.isNaN(maxBudget) && maxBudget > 0) {
+      conditions.push(lte(leads.budgetPkr, maxBudget));
+    }
+  }
 
   const db = getDb();
   const query = db
@@ -48,6 +79,14 @@ export async function GET(req: Request) {
       budgetPkr: leads.budgetPkr,
       intentReason: leads.intentReason,
       suggestedReply: leads.suggestedReply,
+      notes: leads.notes,
+      followUpAt: leads.followUpAt,
+      clusterKey: leads.clusterKey,
+      duplicateCount: leads.duplicateCount,
+      handoffCount: leads.handoffCount,
+      lastHandoffAt: leads.lastHandoffAt,
+      assignedTo: leads.assignedTo,
+      assignedAt: leads.assignedAt,
       status: leads.status,
       alertedAt: leads.alertedAt,
       createdAt: leads.createdAt,
@@ -62,13 +101,20 @@ export async function GET(req: Request) {
     .innerJoin(rawSignals, eq(leads.rawSignalId, rawSignals.id))
     .innerJoin(watchlists, eq(leads.watchlistId, watchlists.id));
 
+  const orderClauses =
+    sortBy === "newest"
+      ? [desc(leads.createdAt), desc(leads.intentScore)]
+      : sortBy === "budget_desc"
+        ? [desc(leads.budgetPkr), desc(leads.intentScore)]
+        : [desc(leads.intentScore), desc(leads.createdAt)];
+
   const rows =
     conditions.length > 0
       ? query
           .where(and(...conditions))
-          .orderBy(desc(leads.intentScore), desc(leads.createdAt))
+          .orderBy(...orderClauses)
           .all()
-      : query.orderBy(desc(leads.intentScore), desc(leads.createdAt)).all();
+      : query.orderBy(...orderClauses).all();
 
   return NextResponse.json({ leads: rows });
 }

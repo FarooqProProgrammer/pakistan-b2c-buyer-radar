@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { scoreBuyerIntent, matchesCityFilter } from "@/ai/intent-scorer";
+import {
+  humanizeReply,
+  matchesCityFilter,
+  scoreBuyerIntent,
+} from "@/ai/intent-scorer";
 
 describe("bilingual buyer intent scorer", () => {
   const originalEnv = { ...process.env };
@@ -98,6 +102,32 @@ describe("bilingual buyer intent scorer", () => {
     expect(matchesCityFilter(null, ["Lahore"])).toBe(true);
     expect(matchesCityFilter("lahore", ["Lahore"])).toBe(true);
     expect(matchesCityFilter("Multan", [])).toBe(true);
+  });
+
+  it("humanizeReply strips robotic AI phrases and incorporates brandProfile", async () => {
+    expect(
+      humanizeReply("I hope this finds you well! Please feel free to reach out for seamless delivery.")
+    ).toBe("reach out for delivery.");
+
+    const res = await scoreBuyerIntent(
+      {
+        source: "reddit",
+        title: "Need mechanical keyboard in Lahore",
+        body: "Looking for red switches",
+      },
+      ["mechanical keyboard"],
+      {
+        name: "TechZone PK",
+        tone: "English",
+        codTerms: "Same-day COD in Lahore",
+        storeUrl: "https://techzone.pk",
+        objectionHandler: "7-day replacement warranty",
+      }
+    );
+
+    expect(res.suggestedReply).toContain("TechZone PK");
+    expect(res.suggestedReply).toContain("Same-day COD in Lahore");
+    expect(res.suggestedReply).toContain("https://techzone.pk");
   });
 
   it("rejects seller posts even when they contain a question mark or Roman Urdu seller wording", async () => {

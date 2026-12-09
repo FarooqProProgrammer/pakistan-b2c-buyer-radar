@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Play, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Nav } from "@/components/Nav";
 import {
   Card,
@@ -28,11 +29,22 @@ interface WatchlistRow {
   minIntentScore: number;
   isActive: boolean;
   createdAt: string;
+  leadCount?: number;
+  lastRun?: {
+    status: string;
+    signalsFound: number;
+    finishedAt: string;
+  } | null;
 }
 
 const SOURCE_OPTIONS = [
   { id: "reddit", label: "Reddit (Pakistan Subreddits)" },
   { id: "public_web", label: "Open-Source Web Scraper (DuckDuckGo PK)" },
+  { id: "pakwheels", label: "PakWheels Forums (Open-Source)" },
+  { id: "facebook_public", label: "Facebook Public Posts & Groups (Free)" },
+  { id: "instagram_public", label: "Instagram Public Posts & Reels (Free)" },
+  { id: "x_public", label: "X / Twitter Public PK Posts (Free)" },
+  { id: "olx_pk", label: "OLX Pakistan Wanted Posts (Free)" },
   { id: "serpapi", label: "SerpAPI (Google Indexed Posts)" },
   { id: "youtube", label: "YouTube PK Comments" },
 ] as const;
@@ -48,28 +60,42 @@ function parseList(raw: string): string[] {
 
 export default function WatchlistsPage() {
   const [watchlists, setWatchlists] = useState<WatchlistRow[]>([]);
+  const [inngestMode, setInngestMode] = useState<string>("inline_fallback");
+  const [syncing, setSyncing] = useState(false);
+
   const [name, setName] = useState("");
   const [keywordsText, setKeywordsText] = useState("");
   const [citiesText, setCitiesText] = useState("Lahore, Karachi, Islamabad");
   const [selectedSources, setSelectedSources] = useState<string[]>([
     "reddit",
     "public_web",
+    "pakwheels",
   ]);
   const [minIntentScore, setMinIntentScore] = useState(65);
   const [submitting, setSubmitting] = useState(false);
   const [pollingId, setPollingId] = useState<number | null>(null);
   const [pollMessage, setPollMessage] = useState<string | null>(null);
+  const syncTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const loadWatchlists = useCallback(async () => {
-    const res = await fetch("/api/watchlists");
-    if (res.ok) {
-      const data = await res.json();
-      setWatchlists(data.watchlists ?? []);
+    setSyncing(true);
+    try {
+      const res = await fetch("/api/watchlists", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setWatchlists(data.watchlists ?? []);
+        if (data.inngestMode) setInngestMode(data.inngestMode);
+      }
+    } finally {
+      setSyncing(false);
     }
   }, []);
 
   useEffect(() => {
     loadWatchlists();
+    return () => {
+      if (syncTimerRef.current) clearInterval(syncTimerRef.current);
+    };
   }, [loadWatchlists]);
 
   function toggleSource(sourceId: string, checked: boolean) {
@@ -139,6 +165,11 @@ export default function WatchlistsPage() {
   async function handleRunNow(id: number) {
     setPollingId(id);
     setPollMessage(null);
+    if (syncTimerRef.current) {
+      clearInterval(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+
     try {
       const res = await fetch(`/api/watchlists/${id}/poll`, { method: "POST" });
       if (res.ok) {
@@ -147,8 +178,21 @@ export default function WatchlistsPage() {
           setPollMessage(
             `Poll complete: ${data.signalsEvaluated} signals checked, ${data.leadsCreated} new leads created.`
           );
+          await loadWatchlists();
         } else {
-          setPollMessage("Poll queued in Inngest background worker.");
+          setPollMessage(
+            "Background Inngest poll running — syncing status automatically..."
+          );
+          let ticks = 0;
+          syncTimerRef.current = setInterval(async () => {
+            ticks++;
+            await loadWatchlists();
+            if (ticks >= 6 && syncTimerRef.current) {
+              clearInterval(syncTimerRef.current);
+              syncTimerRef.current = null;
+              setPollMessage("Background poll synced.");
+            }
+          }, 2500);
         }
       }
     } finally {
@@ -159,12 +203,32 @@ export default function WatchlistsPage() {
   return (
     <Nav>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Watchlists</h1>
-          <p className="text-sm text-muted-foreground">
-            Define product keywords, Pakistani cities, and open-source/API
-            sources to monitor.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Watchlists</h1>
+            <p className="text-sm text-muted-foreground">
+              Define product keywords, Pakistani cities, and open-source/API
+              sources to monitor
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge
+              variant={inngestMode === "inngest" ? "default" : "secondary"}
+            >
+              {inngestMode === "inngest"
+                ? "Inngest Worker Connected"
+                : "Inline Mode"}
+            </Badge>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={loadWatchlists}
+              disabled={syncing}
+            >
+              <RefreshCw className="mr-1.5 size-3.5" />
+              {syncing ? "Syncing..." : "Sync Status"}
+            </Button>
+          </div>
         </div>
 
         {pollMessage && (
@@ -248,7 +312,7 @@ export default function WatchlistsPage() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label>Min Intent Score</Label>
-                    <span className="font-mono text-xs text-muted-foreground">
+                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
                       {minIntentScore}
                     </span>
                   </div>
@@ -291,8 +355,22 @@ export default function WatchlistsPage() {
                   <Card key={wl.id}>
                     <CardHeader className="pb-3">
                       <div className="flex items-start justify-between gap-4">
-                        <div>
-                          <CardTitle className="text-base">{wl.name}</CardTitle>
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <CardTitle className="text-base">
+                              {wl.name}
+                            </CardTitle>
+                            <Badge variant="secondary" className="tabular-nums">
+                              {wl.leadCount ?? 0} leads
+                            </Badge>
+                            {wl.isActive && (
+                              <Badge variant="outline">
+                                {inngestMode === "inngest"
+                                  ? "Auto-polling (30m)"
+                                  : "Active"}
+                              </Badge>
+                            )}
+                          </div>
                           <CardDescription className="text-xs">
                             Min score: {wl.minIntentScore} •{" "}
                             {sources.join(", ")}
@@ -323,17 +401,46 @@ export default function WatchlistsPage() {
                         ))}
                       </div>
 
+                      {wl.lastRun && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                          <span>
+                            Last run:{" "}
+                            <strong className="font-medium text-foreground">
+                              {wl.lastRun.status}
+                            </strong>{" "}
+                            • {wl.lastRun.signalsFound} signals
+                          </span>
+                          <span className="tabular-nums">
+                            {new Date(wl.lastRun.finishedAt).toLocaleTimeString()}
+                          </span>
+                        </div>
+                      )}
+
                       <Separator />
 
-                      <div className="flex items-center justify-between pt-1">
-                        <Button
-                          size="sm"
-                          onClick={() => handleRunNow(wl.id)}
-                          disabled={pollingId === wl.id}
-                        >
-                          <Play className="mr-1.5 size-3.5" />
-                          {pollingId === wl.id ? "Polling..." : "Run Now"}
-                        </Button>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant={wl.lastRun ? "outline" : "default"}
+                            onClick={() => handleRunNow(wl.id)}
+                            disabled={pollingId === wl.id}
+                          >
+                            <Play className="mr-1.5 size-3.5" />
+                            {pollingId === wl.id
+                              ? "Polling..."
+                              : wl.lastRun
+                                ? "Poll Again"
+                                : "Run Now"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            render={<Link href="/" />}
+                          >
+                            View Leads
+                          </Button>
+                        </div>
                         <Button
                           size="sm"
                           variant="ghost"

@@ -9,6 +9,22 @@ import {
   runWatchlistPoll,
 } from "@/inngest/pipeline";
 
+async function isInngestReady(): Promise<boolean> {
+  if (process.env.INNGEST_EVENT_KEY?.trim()) {
+    return true;
+  }
+
+  try {
+    const devUrl = process.env.INNGEST_BASE_URL?.trim() || "http://127.0.0.1:8288";
+    const res = await fetch(devUrl, {
+      signal: AbortSignal.timeout(500),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(
   _req: Request,
   context: { params: Promise<{ id: string }> }
@@ -30,29 +46,32 @@ export async function POST(
     return NextResponse.json({ error: "Watchlist not found" }, { status: 404 });
   }
 
-  try {
-    await inngest.send({
-      name: "radar/watchlist.poll",
-      data: { watchlistId },
-    });
-    return NextResponse.json({ mode: "inngest", queued: true, watchlistId });
-  } catch {
-    // Graceful local-dev fallback when Inngest Dev Server isn't running
-    const { rawSignalIds } = await runWatchlistPoll(db, watchlistId);
-    let leadsCreated = 0;
-
-    for (const rawSignalId of rawSignalIds) {
-      const { leadId } = await runSignalScore(db, { watchlistId, rawSignalId });
-      if (leadId) {
-        leadsCreated++;
-        await runLeadAlert(db, leadId);
-      }
+  if (await isInngestReady()) {
+    try {
+      await inngest.send({
+        name: "radar/watchlist.poll",
+        data: { watchlistId },
+      });
+      return NextResponse.json({ mode: "inngest", queued: true, watchlistId });
+    } catch {
+      // Fall through to inline execution
     }
-
-    return NextResponse.json({
-      mode: "inline",
-      signalsEvaluated: rawSignalIds.length,
-      leadsCreated,
-    });
   }
+
+  const { rawSignalIds } = await runWatchlistPoll(db, watchlistId);
+  let leadsCreated = 0;
+
+  for (const rawSignalId of rawSignalIds) {
+    const { leadId } = await runSignalScore(db, { watchlistId, rawSignalId });
+    if (leadId) {
+      leadsCreated++;
+      await runLeadAlert(db, leadId);
+    }
+  }
+
+  return NextResponse.json({
+    mode: "inline",
+    signalsEvaluated: rawSignalIds.length,
+    leadsCreated,
+  });
 }

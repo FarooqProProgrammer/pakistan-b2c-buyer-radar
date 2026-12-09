@@ -1,3 +1,18 @@
+export interface BrandBlueprint {
+  name: string;
+  tone: string;
+  codTerms: string;
+  storeUrl?: string;
+  objectionHandler?: string;
+}
+
+export function humanizeReply(raw: string): string {
+  return raw
+    .replace(/\b(I hope this finds you well|kindly note|please feel free to|do not hesitate to|seamless|revolutionize|game-changing)\b[,!]?\s*/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export interface IntentScoreResult {
   isBuyer: boolean;
   intentScore: number;
@@ -26,12 +41,13 @@ const PAKISTAN_CITIES = [
 ] as const;
 
 const BUYER_PATTERNS = [
-  /\b(need|looking for|want to buy|wtb|anyone selling|where can i buy|where to buy|recommend|suggest|best place to buy)\b/i,
-  /\b(chahiye|chahie|kahan se milega|kahan se mil sakta|kidhar se milega|kitne ka milega|price kia hai|price kya hai|lena hai|kharidna)\b/i,
+  /\b(need|looking for|looking to buy|planning to buy|want to buy|wtb|anyone selling|where can i buy|where to buy|recommend|recommendation|recommendations|suggest|suggestion|best|which one|should i buy|worth buying|worth it|help me choose|trusted seller|authentic|original)\b/i,
+  /\b(chahiye|chahie|kahan se milega|kahan se mil sakta|kidhar se milega|kidhar se|kitne ka|kitne ki|price kia|price kya|rate kya chal raha|kisi k pas|kisi ke pass|cod mil|lena hai|leni hai|kharidna|khareedna|kaisa hai|kaisi hai|konsa|kon sa|suggest karein|bata dein|koi bata de|mil jayega|mil jayegi)\b/i,
+  /\b(under|budget|around)\s+\d+/i,
 ];
 
 const SELLER_PATTERNS = [
-  /\b(available in stock|in stock|dm for price|dm for order|inbox for price|wholesale|we sell|our store|cash on delivery available|order now|limited stock|price rs\.?|brand new sealed available|for sale|we are selling|i am selling)\b/i,
+  /\b(available in stock|in stock|dm for price|dm for order|dm for details|inbox for price|inbox me|wholesale|wholesaler|we sell|our store|our shop|visit our page|all pakistan delivery|cash on delivery available|order now|limited stock|price rs\.?|brand new sealed available|for sale|we are selling|i am selling)\b/i,
   /\b(dastiyab hai|stock available|available hain|order karein|rabta karein|inbox karein)\b/i,
 ];
 
@@ -80,7 +96,8 @@ export function matchesCityFilter(
 
 function heuristicScore(
   signal: { title: string; body: string; source: string },
-  watchlistKeywords: string[]
+  watchlistKeywords: string[],
+  brandProfile?: BrandBlueprint
 ): IntentScoreResult {
   const combined = `${signal.title}\n${signal.body}`.trim();
   const extractedCity = extractCity(combined);
@@ -114,21 +131,33 @@ function heuristicScore(
     };
   }
 
-  let score = 35;
+  let score = 40;
+  const hasQuestion = combined.includes("?");
   if (buyerHits >= 1) score += 30;
   if (buyerHits >= 2) score += 10;
+  if (hasQuestion) score += 10;
   if (extractedCity) score += 10;
   if (budgetPkr) score += 10;
-  if (matchedKeyword) score += 5;
+  if (matchedKeyword) score += 10;
 
   score = Math.min(98, Math.max(0, score));
-  const isBuyer = buyerHits > 0 && score >= 50;
+  const isBuyer = (buyerHits > 0 || (hasQuestion && Boolean(matchedKeyword))) && score >= 50;
 
   const productLabel = matchedKeyword ?? "this item";
   const cityNote = extractedCity ? ` in ${extractedCity}` : "";
-  const suggestedReply = isBuyer
-    ? `Assalam-o-Alaikum! Saw you're looking for ${productLabel}${cityNote}. We have verified options available with cash on delivery. Happy to share specs and pricing if you're still looking!`
+  const storeTag = brandProfile?.name ? ` (${brandProfile.name})` : "";
+  const codNote = brandProfile?.codTerms || "cash on delivery";
+  const guarantee = brandProfile?.objectionHandler
+    ? ` ${brandProfile.objectionHandler}.`
     : "";
+  const urlNote = brandProfile?.storeUrl ? ` Details: ${brandProfile.storeUrl}` : "";
+
+  const rawReply = isBuyer
+    ? brandProfile?.tone === "Roman Urdu"
+      ? `Walaikum Assalam!${storeTag} ${productLabel}${cityNote} ke liye verified stock available hai (${codNote}).${guarantee}${urlNote}`
+      : `Assalam-o-Alaikum! Saw you're looking for ${productLabel}${cityNote}.${storeTag} We have verified options with ${codNote}.${guarantee}${urlNote}`
+    : "";
+  const suggestedReply = rawReply ? humanizeReply(rawReply) : "";
 
   return {
     isBuyer,
@@ -146,11 +175,12 @@ function heuristicScore(
 
 export async function scoreBuyerIntent(
   signal: { title: string; body: string; source: string },
-  watchlistKeywords: string[]
+  watchlistKeywords: string[],
+  brandProfile?: BrandBlueprint
 ): Promise<IntentScoreResult> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) {
-    return heuristicScore(signal, watchlistKeywords);
+    return heuristicScore(signal, watchlistKeywords, brandProfile);
   }
 
   const baseUrl =
@@ -179,6 +209,7 @@ export async function scoreBuyerIntent(
             content: JSON.stringify({
               source: signal.source,
               watchlistKeywords,
+              brandProfile,
               title: signal.title,
               body: signal.body,
             }),

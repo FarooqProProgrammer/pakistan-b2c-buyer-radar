@@ -3,10 +3,20 @@ import { redditConnector } from "./reddit";
 import { serpapiConnector } from "./serpapi";
 import { youtubeConnector } from "./youtube";
 import { publicWebConnector } from "./public-web";
+import { pakwheelsConnector } from "./pakwheels";
+import { facebookPublicConnector } from "./facebook-public";
+import { instagramPublicConnector } from "./instagram-public";
+import { xPublicConnector } from "./x-public";
+import { olxPkConnector } from "./olx-pk";
 
 const CONNECTORS: Record<SourceName, SourceConnector> = {
   reddit: redditConnector,
   public_web: publicWebConnector,
+  pakwheels: pakwheelsConnector,
+  facebook_public: facebookPublicConnector,
+  instagram_public: instagramPublicConnector,
+  x_public: xPublicConnector,
+  olx_pk: olxPkConnector,
   serpapi: serpapiConnector,
   youtube: youtubeConnector,
 };

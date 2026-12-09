@@ -118,13 +118,21 @@ describe("API routes", () => {
       new Request(`http://localhost/api/leads/${lead1.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "contacted" }),
+        body: JSON.stringify({
+          status: "contacted",
+          notes: "Quoted PKR 78,000 via DM",
+          assignedTo: "Ali",
+          recordHandoff: true,
+        }),
       }),
       { params: Promise.resolve({ id: String(lead1.id) }) }
     );
     expect(patchRes.status).toBe(200);
     const patchJson = await patchRes.json();
     expect(patchJson.lead.status).toBe("contacted");
+    expect(patchJson.lead.notes).toBe("Quoted PKR 78,000 via DM");
+    expect(patchJson.lead.assignedTo).toBe("Ali");
+    expect(patchJson.lead.handoffCount).toBe(1);
 
     const badPatch = await patchLead(
       new Request(`http://localhost/api/leads/${lead1.id}`, {

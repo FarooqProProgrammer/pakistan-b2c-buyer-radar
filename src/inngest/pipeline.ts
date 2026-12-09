@@ -6,12 +6,30 @@ import {
   leads,
   rawSignals,
   signalEvaluations,
+  storeProfiles,
+  suppressionRules,
   watchlists,
 } from "@/db/schema";
 import { getConnector } from "@/connectors/registry";
 import type { SourceName } from "@/connectors/types";
 import { matchesCityFilter, scoreBuyerIntent } from "@/ai/intent-scorer";
-import { dispatchLeadAlerts } from "@/alerts/dispatcher";
+import { dispatchDigestAlert, dispatchLeadAlerts } from "@/alerts/dispatcher";
+
+export function computeClusterKey(
+  product: string | null,
+  city: string | null,
+  title: string
+): string {
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, "")
+      .trim()
+      .split(/\s+/)
+      .slice(0, 6)
+      .join("-");
+  return `${norm(product ?? "item")}|${norm(city ?? "pk")}|${norm(title)}`;
+}
 
 function safeParseJsonArray(raw: string): string[] {
   try {
@@ -149,9 +167,45 @@ export async function runSignalScore(
   const keywords = safeParseJsonArray(wl.keywordsJson);
   const allowedCities = safeParseJsonArray(wl.citiesJson);
 
+  // Check suppression / blocklist rules before scoring
+  const rules = db.select().from(suppressionRules).all();
+  const textLower = `${signal.title}\n${signal.body}`.toLowerCase();
+  const authorLower = signal.authorHandle.toLowerCase();
+  const urlLower = signal.url.toLowerCase();
+  const isSuppressed = rules.some((r) => {
+    const p = r.pattern.trim().toLowerCase();
+    if (!p) return false;
+    if (r.ruleType === "author") return authorLower.includes(p);
+    if (r.ruleType === "domain") return urlLower.includes(p);
+    return textLower.includes(p);
+  });
+
+  if (isSuppressed) {
+    db.insert(signalEvaluations)
+      .values({ watchlistId, rawSignalId, isQualified: false })
+      .onConflictDoNothing()
+      .run();
+    return { leadId: null };
+  }
+
+  const defaultStore = db
+    .select()
+    .from(storeProfiles)
+    .where(eq(storeProfiles.isDefault, true))
+    .get();
+
   const scored = await scoreBuyerIntent(
     { title: signal.title, body: signal.body, source: signal.source },
-    keywords
+    keywords,
+    defaultStore
+      ? {
+          name: defaultStore.name,
+          tone: defaultStore.tone,
+          codTerms: defaultStore.codTerms,
+          storeUrl: defaultStore.storeUrl,
+          objectionHandler: defaultStore.objectionHandler,
+        }
+      : undefined
   );
 
   if (
@@ -171,6 +225,29 @@ export async function runSignalScore(
     .onConflictDoNothing()
     .run();
 
+  const clusterKey = computeClusterKey(
+    scored.extractedProduct,
+    scored.extractedCity,
+    signal.title
+  );
+
+  // Merge duplicate cross-source lead if same clusterKey already exists on this watchlist
+  const existingCluster = db
+    .select({ id: leads.id, duplicateCount: leads.duplicateCount })
+    .from(leads)
+    .where(
+      and(eq(leads.watchlistId, watchlistId), eq(leads.clusterKey, clusterKey))
+    )
+    .get();
+
+  if (existingCluster) {
+    db.update(leads)
+      .set({ duplicateCount: existingCluster.duplicateCount + 1 })
+      .where(eq(leads.id, existingCluster.id))
+      .run();
+    return { leadId: null };
+  }
+
   const inserted = db
     .insert(leads)
     .values({
@@ -183,6 +260,8 @@ export async function runSignalScore(
       budgetPkr: scored.budgetPkr,
       intentReason: scored.intentReason,
       suggestedReply: scored.suggestedReply,
+      clusterKey,
+      duplicateCount: 1,
       status: "new",
     })
     .onConflictDoNothing()
@@ -190,6 +269,52 @@ export async function runSignalScore(
     .get();
 
   return { leadId: inserted?.id ?? null };
+}
+
+export function buildDailyDigest(db: AppDatabase): {
+  totalLeads: number;
+  newLeads: number;
+  wonLeads: number;
+  totalBudgetPkr: number;
+  slaOverdue: number;
+  summaryText: string;
+} {
+  const allLeads = db.select().from(leads).all();
+  const totalLeads = allLeads.length;
+  const newLeads = allLeads.filter((l) => l.status === "new").length;
+  const wonLeads = allLeads.filter((l) => l.status === "won").length;
+  const totalBudgetPkr = allLeads.reduce((acc, l) => acc + (l.budgetPkr ?? 0), 0);
+  const twoHoursAgo = Date.now() - 2 * 60 * 60 * 1000;
+  const slaOverdue = allLeads.filter(
+    (l) => l.status === "new" && new Date(l.createdAt).getTime() < twoHoursAgo
+  ).length;
+
+  const summaryText = [
+    `*Pakistan B2C Buyer Radar — Daily Digest*`,
+    `• Total Qualified Leads: ${totalLeads}`,
+    `• New (Uncontacted): ${newLeads} (${slaOverdue} SLA > 2h)`,
+    `• Won Deals: ${wonLeads}`,
+    `• Detected Buyer Budget: PKR ${totalBudgetPkr.toLocaleString()}`,
+  ].join("\n");
+
+  return {
+    totalLeads,
+    newLeads,
+    wonLeads,
+    totalBudgetPkr,
+    slaOverdue,
+    summaryText,
+  };
+}
+
+export async function runDailyDigest(db: AppDatabase) {
+  const summary = buildDailyDigest(db);
+  const configs = db.select().from(alertConfigs).all();
+  const delivery = await dispatchDigestAlert({
+    summaryText: summary.summaryText,
+    configs,
+  });
+  return { ...delivery, summary };
 }
 
 export async function runLeadAlert(

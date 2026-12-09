@@ -2,7 +2,12 @@ import { eq } from "drizzle-orm";
 import { inngest } from "./client";
 import { getDb } from "@/db";
 import { watchlists } from "@/db/schema";
-import { runLeadAlert, runSignalScore, runWatchlistPoll } from "./pipeline";
+import {
+  runDailyDigest,
+  runLeadAlert,
+  runSignalScore,
+  runWatchlistPoll,
+} from "./pipeline";
 
 export const schedulePoll = inngest.createFunction(
   { id: "schedule-poll" },
@@ -87,9 +92,20 @@ export const dispatchLeadAlert = inngest.createFunction(
   }
 );
 
+export const scheduleDigest = inngest.createFunction(
+  { id: "schedule-daily-digest" },
+  { cron: "0 4 * * *" },
+  async ({ step }) => {
+    return step.run("send-daily-digest", async () => {
+      return runDailyDigest(getDb());
+    });
+  }
+);
+
 export const functions = [
   schedulePoll,
   pollWatchlist,
   scoreSignal,
   dispatchLeadAlert,
+  scheduleDigest,
 ];

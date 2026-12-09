@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "inngest:dev": "npx inngest-cli@latest dev -u http://localhost:3000/api/inngest"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -17,7 +18,7 @@
     "drizzle-orm": "^0.41.0",
     "inngest": "^3.34.0",
     "lucide-react": "^0.483.0",
-    "next": "^15.2.4",
+    "next": "^16.5.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "shadcn": "^4.24.1",

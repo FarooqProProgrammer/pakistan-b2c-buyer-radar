@@ -1,4 +1,13 @@
-export type SourceName = "reddit" | "serpapi" | "youtube" | "public_web";
+export type SourceName =
+  | "reddit"
+  | "public_web"
+  | "pakwheels"
+  | "facebook_public"
+  | "instagram_public"
+  | "x_public"
+  | "olx_pk"
+  | "serpapi"
+  | "youtube";
 
 export interface RawSignalInput {
   source: SourceName;

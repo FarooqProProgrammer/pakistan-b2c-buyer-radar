@@ -118,3 +118,56 @@ export async function dispatchLeadAlerts(params: {
 
   return { sent, failed };
 }
+
+export async function dispatchDigestAlert(params: {
+  summaryText: string;
+  configs: AlertConfig[];
+}): Promise<{ sent: number; failed: number }> {
+  const { summaryText, configs } = params;
+  let sent = 0;
+  let failed = 0;
+
+  for (const config of configs) {
+    if (!config.isEnabled) continue;
+
+    try {
+      if (config.channel === "telegram") {
+        const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+        if (!token) {
+          failed++;
+          continue;
+        }
+        const res = await fetch(
+          `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: config.target,
+              text: summaryText,
+              parse_mode: "Markdown",
+              disable_web_page_preview: true,
+            }),
+          }
+        );
+        if (res.ok) sent++;
+        else failed++;
+      } else if (config.channel === "webhook") {
+        const res = await fetch(config.target, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            event: "buyer_radar.daily_digest",
+            summaryText,
+          }),
+        });
+        if (res.ok) sent++;
+        else failed++;
+      }
+    } catch {
+      failed++;
+    }
+  }
+
+  return { sent, failed };
+}

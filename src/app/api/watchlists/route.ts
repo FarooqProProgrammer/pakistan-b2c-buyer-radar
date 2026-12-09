@@ -1,7 +1,20 @@
 import { NextResponse } from "next/server";
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { watchlists } from "@/db/schema";
+import { jobRuns, leads, watchlists } from "@/db/schema";
+
+async function checkInngestMode(): Promise<"inngest" | "inline_fallback"> {
+  if (process.env.INNGEST_EVENT_KEY?.trim()) {
+    return "inngest";
+  }
+  try {
+    const devUrl = process.env.INNGEST_BASE_URL?.trim() || "http://127.0.0.1:8288";
+    const res = await fetch(devUrl, { signal: AbortSignal.timeout(300) });
+    return res.ok ? "inngest" : "inline_fallback";
+  } catch {
+    return "inline_fallback";
+  }
+}
 
 export async function GET() {
   const db = getDb();
@@ -10,7 +23,54 @@ export async function GET() {
     .from(watchlists)
     .orderBy(desc(watchlists.createdAt))
     .all();
-  return NextResponse.json({ watchlists: rows });
+
+  const allLeads = db
+    .select({ watchlistId: leads.watchlistId })
+    .from(leads)
+    .all();
+
+  const leadCounts = new Map<number, number>();
+  for (const l of allLeads) {
+    leadCounts.set(l.watchlistId, (leadCounts.get(l.watchlistId) ?? 0) + 1);
+  }
+
+  const recentRuns = db
+    .select()
+    .from(jobRuns)
+    .orderBy(desc(jobRuns.startedAt))
+    .limit(100)
+    .all();
+
+  const enriched = rows.map((wl) => {
+    const runsForWl = recentRuns.filter((r) => r.watchlistId === wl.id);
+    const latestRun = runsForWl[0] ?? null;
+    const totalSignalsLastBatch = latestRun
+      ? runsForWl
+          .filter(
+            (r) =>
+              Math.abs(
+                new Date(r.startedAt).getTime() -
+                  new Date(latestRun.startedAt).getTime()
+              ) < 15_000
+          )
+          .reduce((acc, r) => acc + r.signalsFound, 0)
+      : 0;
+
+    return {
+      ...wl,
+      leadCount: leadCounts.get(wl.id) ?? 0,
+      lastRun: latestRun
+        ? {
+            status: latestRun.status,
+            signalsFound: totalSignalsLastBatch,
+            finishedAt: latestRun.finishedAt ?? latestRun.startedAt,
+          }
+        : null,
+    };
+  });
+
+  const inngestMode = await checkInngestMode();
+  return NextResponse.json({ watchlists: enriched, inngestMode });
 }
 
 export async function POST(req: Request) {

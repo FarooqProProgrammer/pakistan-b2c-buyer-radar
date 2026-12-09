@@ -95,6 +95,14 @@ function initializeTables(sqlite: SqliteAdapter) {
       budget_pkr INTEGER,
       intent_reason TEXT NOT NULL DEFAULT '',
       suggested_reply TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      follow_up_at TEXT,
+      cluster_key TEXT,
+      duplicate_count INTEGER NOT NULL DEFAULT 1,
+      handoff_count INTEGER NOT NULL DEFAULT 0,
+      last_handoff_at TEXT,
+      assigned_to TEXT,
+      assigned_at TEXT,
       status TEXT NOT NULL DEFAULT 'new',
       alerted_at TEXT,
       created_at TEXT NOT NULL
@@ -134,7 +142,75 @@ function initializeTables(sqlite: SqliteAdapter) {
 
     CREATE UNIQUE INDEX IF NOT EXISTS signal_eval_wl_sig_idx
       ON signal_evaluations (watchlist_id, raw_signal_id);
+
+    CREATE TABLE IF NOT EXISTS reply_templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      language TEXT NOT NULL DEFAULT 'English',
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS store_profiles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      tone TEXT NOT NULL DEFAULT 'Bilingual',
+      cod_terms TEXT NOT NULL DEFAULT 'Cash on Delivery across Pakistan',
+      store_url TEXT NOT NULL DEFAULT '',
+      objection_handler TEXT NOT NULL DEFAULT '100% original sealed with 7-day replacement',
+      is_default INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS suppression_rules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      rule_type TEXT NOT NULL,
+      pattern TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS competitor_monitors (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      competitor_name TEXT NOT NULL,
+      keywords_json TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
   `);
+
+  const leadCols = sqlite.prepare("PRAGMA table_info(leads)").all() as Array<{
+    name: string;
+  }>;
+  const colNames = new Set(leadCols.map((c) => c.name));
+  if (!colNames.has("notes")) {
+    sqlite.exec("ALTER TABLE leads ADD COLUMN notes TEXT NOT NULL DEFAULT ''");
+  }
+  if (!colNames.has("follow_up_at")) {
+    sqlite.exec("ALTER TABLE leads ADD COLUMN follow_up_at TEXT");
+  }
+  if (!colNames.has("cluster_key")) {
+    sqlite.exec("ALTER TABLE leads ADD COLUMN cluster_key TEXT");
+  }
+  if (!colNames.has("duplicate_count")) {
+    sqlite.exec(
+      "ALTER TABLE leads ADD COLUMN duplicate_count INTEGER NOT NULL DEFAULT 1"
+    );
+  }
+  if (!colNames.has("handoff_count")) {
+    sqlite.exec(
+      "ALTER TABLE leads ADD COLUMN handoff_count INTEGER NOT NULL DEFAULT 0"
+    );
+  }
+  if (!colNames.has("last_handoff_at")) {
+    sqlite.exec("ALTER TABLE leads ADD COLUMN last_handoff_at TEXT");
+  }
+  if (!colNames.has("assigned_to")) {
+    sqlite.exec("ALTER TABLE leads ADD COLUMN assigned_to TEXT");
+  }
+  if (!colNames.has("assigned_at")) {
+    sqlite.exec("ALTER TABLE leads ADD COLUMN assigned_at TEXT");
+  }
 }
 
 export function createDb(dbPath?: string): {
