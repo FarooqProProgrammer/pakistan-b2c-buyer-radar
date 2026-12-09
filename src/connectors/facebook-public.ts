@@ -7,7 +7,7 @@ export const facebookPublicConnector: SourceConnector = {
   isConfigured() {
     return true;
   },
-  async fetchSignals({ keywords, cities, competitors }) {
+  async fetchSignals({ keywords, cities, competitors, depth }) {
     return runFreeSiteSearch({
       source: "facebook_public",
       siteClause: "site:facebook.com/groups OR site:facebook.com",
@@ -15,6 +15,7 @@ export const facebookPublicConnector: SourceConnector = {
       keywords,
       cities,
       competitors,
+      depth,
     });
   },
 };

@@ -7,7 +7,7 @@ export const telegramPublicConnector: SourceConnector = {
   isConfigured() {
     return true;
   },
-  async fetchSignals({ keywords, cities, competitors }) {
+  async fetchSignals({ keywords, cities, competitors, depth }) {
     return runFreeSiteSearch({
       source: "telegram_public",
       siteClause: "site:t.me/s",
@@ -15,6 +15,7 @@ export const telegramPublicConnector: SourceConnector = {
       keywords,
       cities,
       competitors,
+      depth,
     });
   },
 };

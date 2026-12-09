@@ -7,7 +7,7 @@ export const zameenPkConnector: SourceConnector = {
   isConfigured() {
     return true;
   },
-  async fetchSignals({ keywords, cities, competitors }) {
+  async fetchSignals({ keywords, cities, competitors, depth }) {
     return runFreeSiteSearch({
       source: "zameen_pk",
       siteClause: "site:zameen.com",
@@ -15,6 +15,7 @@ export const zameenPkConnector: SourceConnector = {
       keywords,
       cities,
       competitors,
+      depth,
     });
   },
 };

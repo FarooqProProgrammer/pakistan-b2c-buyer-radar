@@ -7,7 +7,7 @@ export const darazPkConnector: SourceConnector = {
   isConfigured() {
     return true;
   },
-  async fetchSignals({ keywords, cities, competitors }) {
+  async fetchSignals({ keywords, cities, competitors, depth }) {
     return runFreeSiteSearch({
       source: "daraz_pk",
       siteClause: "site:daraz.pk",
@@ -15,6 +15,7 @@ export const darazPkConnector: SourceConnector = {
       keywords,
       cities,
       competitors,
+      depth,
     });
   },
 };

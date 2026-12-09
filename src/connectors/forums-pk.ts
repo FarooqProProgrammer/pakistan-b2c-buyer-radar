@@ -7,7 +7,7 @@ export const forumsPkConnector: SourceConnector = {
   isConfigured() {
     return true;
   },
-  async fetchSignals({ keywords, cities, competitors }) {
+  async fetchSignals({ keywords, cities, competitors, depth }) {
     return runFreeSiteSearch({
       source: "forums_pk",
       siteClause: "site:quora.com OR site:urduweb.org OR site:pakgamers.com OR site:propakistani.pk",
@@ -15,6 +15,7 @@ export const forumsPkConnector: SourceConnector = {
       keywords,
       cities,
       competitors,
+      depth,
     });
   },
 };

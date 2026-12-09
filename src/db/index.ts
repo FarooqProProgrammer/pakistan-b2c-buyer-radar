@@ -66,6 +66,7 @@ function initializeTables(sqlite: SqliteAdapter) {
       min_intent_score INTEGER NOT NULL DEFAULT 65,
       is_active INTEGER NOT NULL DEFAULT 1,
       poll_interval_minutes INTEGER NOT NULL DEFAULT 30,
+      scrape_depth TEXT NOT NULL DEFAULT 'standard',
       created_at TEXT NOT NULL
     );
 
@@ -170,6 +171,50 @@ function initializeTables(sqlite: SqliteAdapter) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS suppliers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL DEFAULT '',
+      city TEXT NOT NULL DEFAULT '',
+      lead_time_days INTEGER NOT NULL DEFAULT 3,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS products (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      keywords_json TEXT NOT NULL DEFAULT '[]',
+      supplier_id INTEGER REFERENCES suppliers(id) ON DELETE SET NULL,
+      cost_pkr INTEGER NOT NULL,
+      sell_price_pkr INTEGER NOT NULL,
+      shipping_cost_pkr INTEGER NOT NULL DEFAULT 250,
+      return_rate_pct INTEGER NOT NULL DEFAULT 20,
+      in_stock INTEGER NOT NULL DEFAULT 1,
+      source_url TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      lead_id INTEGER REFERENCES leads(id) ON DELETE SET NULL,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      product_name TEXT NOT NULL,
+      qty INTEGER NOT NULL DEFAULT 1,
+      customer_name TEXT NOT NULL DEFAULT '',
+      customer_phone TEXT NOT NULL DEFAULT '',
+      address TEXT NOT NULL DEFAULT '',
+      city TEXT NOT NULL DEFAULT '',
+      sell_price_pkr INTEGER NOT NULL,
+      cost_pkr INTEGER NOT NULL,
+      shipping_cost_pkr INTEGER NOT NULL DEFAULT 0,
+      courier TEXT NOT NULL DEFAULT '',
+      tracking_no TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending_supplier',
+      delivered_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS competitor_monitors (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       competitor_name TEXT NOT NULL,
@@ -178,6 +223,17 @@ function initializeTables(sqlite: SqliteAdapter) {
       created_at TEXT NOT NULL
     );
   `);
+
+  const wlCols = new Set(
+    (sqlite.prepare("PRAGMA table_info(watchlists)").all() as Array<{ name: string }>).map(
+      (c) => c.name
+    )
+  );
+  if (!wlCols.has("scrape_depth")) {
+    sqlite.exec(
+      "ALTER TABLE watchlists ADD COLUMN scrape_depth TEXT NOT NULL DEFAULT 'standard'"
+    );
+  }
 
   const leadCols = sqlite.prepare("PRAGMA table_info(leads)").all() as Array<{
     name: string;

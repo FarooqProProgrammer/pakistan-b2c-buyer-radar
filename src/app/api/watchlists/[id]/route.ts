@@ -1,3 +1,4 @@
+import { parseDepth } from "@/lib/scrape-depth";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -18,6 +19,9 @@ export async function PATCH(
     const updates: Partial<typeof watchlists.$inferInsert> = {};
 
     if (typeof body.isActive === "boolean") updates.isActive = body.isActive;
+    if (typeof body.scrapeDepth === "string") {
+      updates.scrapeDepth = parseDepth(body.scrapeDepth);
+    }
     if (typeof body.name === "string" && body.name.trim()) {
       updates.name = body.name.trim();
     }

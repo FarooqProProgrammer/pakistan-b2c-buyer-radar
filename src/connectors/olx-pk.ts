@@ -7,7 +7,7 @@ export const olxPkConnector: SourceConnector = {
   isConfigured() {
     return true;
   },
-  async fetchSignals({ keywords, cities, competitors }) {
+  async fetchSignals({ keywords, cities, competitors, depth }) {
     return runFreeSiteSearch({
       source: "olx_pk",
       siteClause: "site:olx.com.pk",
@@ -15,6 +15,7 @@ export const olxPkConnector: SourceConnector = {
       keywords,
       cities,
       competitors,
+      depth,
     });
   },
 };

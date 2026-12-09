@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Play, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Play, Plus, RefreshCw, Rocket, Trash2 } from "lucide-react";
 import { Nav } from "@/components/Nav";
 import {
   Card,
@@ -18,6 +18,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 
 interface WatchlistRow {
@@ -27,6 +34,7 @@ interface WatchlistRow {
   citiesJson: string;
   sourcesJson: string;
   minIntentScore: number;
+  scrapeDepth?: string;
   isActive: boolean;
   createdAt: string;
   leadCount?: number;
@@ -36,6 +44,18 @@ interface WatchlistRow {
     finishedAt: string;
   } | null;
 }
+
+const DEPTH_ITEMS: Record<string, string> = {
+  standard: "Standard (fast, ~10-30 posts per source)",
+  deep: "Deep (more queries, 2 pages, extra subreddits)",
+  max: "Max (everything: 3 pages, 30 queries, sitewide Reddit)",
+};
+
+const DEPTH_SHORT: Record<string, string> = {
+  standard: "Depth: Standard",
+  deep: "Depth: Deep",
+  max: "Depth: Max",
+};
 
 const SOURCE_OPTIONS = [
   { id: "reddit", label: "Reddit (Pakistan Subreddits)" },
@@ -76,6 +96,8 @@ export default function WatchlistsPage() {
     "pakwheels",
   ]);
   const [minIntentScore, setMinIntentScore] = useState(65);
+  const [scrapeDepth, setScrapeDepth] = useState("deep");
+  const [sweeping, setSweeping] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pollingId, setPollingId] = useState<number | null>(null);
   const [pollMessage, setPollMessage] = useState<string | null>(null);
@@ -134,6 +156,7 @@ export default function WatchlistsPage() {
           cities,
           sources: selectedSources,
           minIntentScore,
+          scrapeDepth,
         }),
       });
       if (res.ok) {
@@ -143,6 +166,46 @@ export default function WatchlistsPage() {
       }
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleSweep(depth?: "max") {
+    setSweeping(true);
+    setPollMessage(
+      depth === "max"
+        ? "Max sweep running across all active watchlists. This can take a few minutes..."
+        : "Scraping all active watchlists..."
+    );
+    try {
+      const res = await fetch("/api/watchlists/poll-all", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(depth ? { depth } : {}),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        setPollMessage(
+          `Sweep done: ${d.watchlists} watchlists, ${d.signalsEvaluated} new posts checked, ${d.leadsCreated} new leads.`
+        );
+        await loadWatchlists();
+      } else {
+        setPollMessage("Sweep failed. Check Sources & Alerts for source errors.");
+      }
+    } finally {
+      setSweeping(false);
+    }
+  }
+
+  async function handleDepthChange(id: number, depth: string) {
+    const res = await fetch(`/api/watchlists/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scrapeDepth: depth }),
+    });
+    if (res.ok) {
+      setWatchlists((prev) =>
+        prev.map((w) => (w.id === id ? { ...w, scrapeDepth: depth } : w))
+      );
     }
   }
 
@@ -223,6 +286,19 @@ export default function WatchlistsPage() {
                 ? "Inngest Worker Connected"
                 : "Inline Mode"}
             </Badge>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => handleSweep()}
+              disabled={sweeping}
+            >
+              <Play className="mr-1.5 size-3.5" />
+              Scrape all now
+            </Button>
+            <Button size="sm" onClick={() => handleSweep("max")} disabled={sweeping}>
+              <Rocket className="mr-1.5 size-3.5" />
+              Max sweep
+            </Button>
             <Button
               size="sm"
               variant="outline"
@@ -332,6 +408,30 @@ export default function WatchlistsPage() {
                   />
                 </div>
 
+                <div className="space-y-1.5">
+                  <Label>Scrape depth</Label>
+                  <Select
+                    items={DEPTH_ITEMS}
+                    value={scrapeDepth}
+                    onValueChange={(v) => setScrapeDepth(v ?? "standard")}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(DEPTH_ITEMS).map(([id, label]) => (
+                        <SelectItem key={id} value={id}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Deeper runs find more buyers but are slower and may hit
+                    search-engine rate limits.
+                  </p>
+                </div>
+
                 <Button type="submit" className="w-full" disabled={submitting}>
                   <Plus className="mr-1.5 size-4" />
                   {submitting ? "Creating..." : "Create Watchlist"}
@@ -379,6 +479,24 @@ export default function WatchlistsPage() {
                             Min score: {wl.minIntentScore} •{" "}
                             {sources.join(", ")}
                           </CardDescription>
+                          <div className="pt-1.5">
+                            <Select
+                              items={DEPTH_SHORT}
+                              value={wl.scrapeDepth ?? "standard"}
+                              onValueChange={(v) => v && handleDepthChange(wl.id, v)}
+                            >
+                              <SelectTrigger size="sm" className="h-7 w-40 text-xs">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {Object.entries(DEPTH_SHORT).map(([id, label]) => (
+                                  <SelectItem key={id} value={id}>
+                                    {label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
                         </div>
                         <div className="flex items-center gap-2">
                           <Switch

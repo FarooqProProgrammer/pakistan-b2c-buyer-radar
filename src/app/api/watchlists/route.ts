@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
+import { parseDepth } from "@/lib/scrape-depth";
 import { getDb } from "@/db";
 import { jobRuns, leads, watchlists } from "@/db/schema";
 
@@ -107,6 +108,7 @@ export async function POST(req: Request) {
         citiesJson: JSON.stringify(cities),
         sourcesJson: JSON.stringify(sources),
         minIntentScore,
+        scrapeDepth: parseDepth(body.scrapeDepth),
         isActive: body.isActive !== false,
         pollIntervalMinutes:
           typeof body.pollIntervalMinutes === "number"

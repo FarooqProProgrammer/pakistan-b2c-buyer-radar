@@ -14,6 +14,7 @@ export const watchlists = sqliteTable("watchlists", {
   minIntentScore: integer("min_intent_score").notNull().default(65),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
   pollIntervalMinutes: integer("poll_interval_minutes").notNull().default(30),
+  scrapeDepth: text("scrape_depth").notNull().default("standard"),
   createdAt: text("created_at")
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
@@ -188,6 +189,67 @@ export const competitorMonitors = sqliteTable("competitor_monitors", {
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
 });
+
+export const suppliers = sqliteTable("suppliers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  phone: text("phone").notNull().default(""),
+  city: text("city").notNull().default(""),
+  leadTimeDays: integer("lead_time_days").notNull().default(3),
+  notes: text("notes").notNull().default(""),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export const products = sqliteTable("products", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  keywordsJson: text("keywords_json").notNull().default("[]"),
+  supplierId: integer("supplier_id").references(() => suppliers.id, {
+    onDelete: "set null",
+  }),
+  costPkr: integer("cost_pkr").notNull(),
+  sellPricePkr: integer("sell_price_pkr").notNull(),
+  shippingCostPkr: integer("shipping_cost_pkr").notNull().default(250),
+  returnRatePct: integer("return_rate_pct").notNull().default(20),
+  inStock: integer("in_stock", { mode: "boolean" }).notNull().default(true),
+  sourceUrl: text("source_url").notNull().default(""),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export const orders = sqliteTable("orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  leadId: integer("lead_id").references(() => leads.id, {
+    onDelete: "set null",
+  }),
+  productId: integer("product_id").references(() => products.id, {
+    onDelete: "set null",
+  }),
+  productName: text("product_name").notNull(),
+  qty: integer("qty").notNull().default(1),
+  customerName: text("customer_name").notNull().default(""),
+  customerPhone: text("customer_phone").notNull().default(""),
+  address: text("address").notNull().default(""),
+  city: text("city").notNull().default(""),
+  sellPricePkr: integer("sell_price_pkr").notNull(),
+  costPkr: integer("cost_pkr").notNull(),
+  shippingCostPkr: integer("shipping_cost_pkr").notNull().default(0),
+  courier: text("courier").notNull().default(""),
+  trackingNo: text("tracking_no").notNull().default(""),
+  // pending_supplier | ordered | dispatched | delivered | returned | cancelled
+  status: text("status").notNull().default("pending_supplier"),
+  deliveredAt: text("delivered_at"),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export type Supplier = typeof suppliers.$inferSelect;
+export type Product = typeof products.$inferSelect;
+export type Order = typeof orders.$inferSelect;
 
 export type Watchlist = typeof watchlists.$inferSelect;
 export type NewWatchlist = typeof watchlists.$inferInsert;

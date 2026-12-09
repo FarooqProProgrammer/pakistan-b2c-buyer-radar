@@ -38,6 +38,8 @@ export interface SourceConnector {
     cities: string[];
     /** Competitor names; used to build "alternative to X" / complaint queries. */
     competitors?: string[];
+    /** How hard to scrape: standard, deep or max. */
+    depth?: "standard" | "deep" | "max";
     since?: Date;
   }): Promise<ConnectorFetchResult>;
 }

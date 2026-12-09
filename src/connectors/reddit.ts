@@ -4,6 +4,8 @@ import type {
   SourceConnector,
 } from "./types";
 
+import { depthConfig, mapLimit, sleep } from "@/lib/scrape-depth";
+
 export const PAKISTAN_SUBREDDITS = [
   "pakistan",
   "PakistaniTech",
@@ -12,6 +14,20 @@ export const PAKISTAN_SUBREDDITS = [
   "Karachi",
   "islamabad",
   "PakistaniSkincare",
+] as const;
+
+/** Extra subreddits scanned in deep / max mode. Missing ones just 404 harmlessly. */
+export const EXTRA_SUBREDDITS = [
+  "PakistanFashion",
+  "PakistaniFood",
+  "pakistanicars",
+  "PakistaniMakeup",
+  "Faisalabad",
+  "Peshawar",
+  "rawalpindi",
+  "Multan",
+  "PakLounge",
+  "AskPakistan",
 ] as const;
 
 const BUYER_INTENT_MODIFIERS = [
@@ -31,7 +47,15 @@ export function buildRedditSearchQueries(keywords: string[]): string[] {
   const keywordClause = cleaned.map((k) => `"${k}"`).join(" OR ");
   const intentClause = BUYER_INTENT_MODIFIERS.map((m) => `"${m}"`).join(" OR ");
 
-  return [`(${keywordClause}) (${intentClause})`, `(${keywordClause})`];
+  const queries = [`(${keywordClause}) (${intentClause})`, `(${keywordClause})`];
+  // Per-modifier queries catch posts the combined query ranks poorly.
+  for (const m of BUYER_INTENT_MODIFIERS) {
+    queries.push(`(${keywordClause}) "${m}"`);
+  }
+  for (const k of cleaned) {
+    queries.push(`"${k}" (price OR suggest OR review OR "worth it")`);
+  }
+  return queries;
 }
 
 interface RedditChildData {
@@ -91,58 +115,88 @@ export const redditConnector: SourceConnector = {
   isConfigured() {
     return true;
   },
-  async fetchSignals({ keywords }) {
-    const queries = buildRedditSearchQueries(keywords);
+  async fetchSignals({ keywords, cities, depth }) {
+    const cfg = depthConfig(depth);
+    const queries = buildRedditSearchQueries(keywords).slice(0, cfg.redditQueries);
     if (queries.length === 0) {
       return { status: "skipped", signals: [], reason: "No keywords provided" };
     }
 
     const seen = new Set<string>();
     const allSignals: RawSignalInput[] = [];
+    let requests = 0;
     let errors = 0;
+    let rateLimited = false;
 
-    // Try intent-scoped query first, then broader keyword query if < 5 signals found
-    const queriesToRun = queries.slice(0, 2);
-    for (let qi = 0; qi < queriesToRun.length; qi++) {
-      if (qi > 0 && allSignals.length >= 5) break;
-      const query = queriesToRun[qi];
-
-      for (const sub of PAKISTAN_SUBREDDITS) {
+    const fetchListing = async (path: string, query: string) => {
+      let after: string | null = null;
+      for (let page = 0; page < cfg.redditPages; page++) {
+        if (rateLimited) return;
+        const url: string =
+          `https://www.reddit.com${path}?q=${encodeURIComponent(query)}` +
+          `&sort=new&limit=100${path.startsWith("/r/") ? "&restrict_sr=1" : ""}` +
+          (after ? `&after=${after}` : "");
+        requests++;
         try {
-          const url = `https://www.reddit.com/r/${sub}/search.json?q=${encodeURIComponent(
-            query
-          )}&restrict_sr=1&sort=new&limit=25`;
-
-          const res = await fetch(url, {
-            headers: {
-              "User-Agent": "PakistanBuyerRadar/1.0 (B2C intent monitor)",
-            },
+          await sleep(80 + Math.floor(Math.random() * 200));
+          const res: Response = await fetch(url, {
+            headers: { "User-Agent": "PakistanBuyerRadar/1.0 (B2C intent monitor)" },
           });
-
+          if (res.status === 429) {
+            rateLimited = true;
+            errors++;
+            return;
+          }
           if (!res.ok) {
             errors++;
-            continue;
+            return;
           }
-
-          const json = await res.json();
-          const parsed = parseRedditListing(json);
-          for (const sig of parsed) {
+          const json: unknown = await res.json();
+          for (const sig of parseRedditListing(json)) {
             if (!seen.has(sig.externalId)) {
               seen.add(sig.externalId);
               allSignals.push(sig);
             }
           }
+          const next: string | null | undefined = (json as { data?: { after?: string | null } })?.data?.after;
+          if (!next) return;
+          after = next;
         } catch {
           errors++;
+          return;
         }
+      }
+    };
+
+    const subs: string[] = [
+      ...PAKISTAN_SUBREDDITS,
+      ...(depth === "deep" || depth === "max" ? EXTRA_SUBREDDITS : []),
+    ];
+
+    const jobs: Array<{ path: string; query: string }> = [];
+    for (const query of queries) {
+      for (const sub of subs) jobs.push({ path: `/r/${sub}/search.json`, query });
+    }
+    // Pakistani buyers also post in general subreddits; search all of Reddit
+    // with Pakistan / city context.
+    if (cfg.redditSitewide) {
+      const geo = ["Pakistan", ...cities.slice(0, cfg.cities)]
+        .map((g) => `"${g}"`)
+        .join(" OR ");
+      for (const query of queries) {
+        jobs.push({ path: "/search.json", query: `(${query}) (${geo})` });
       }
     }
 
-    if (allSignals.length === 0 && errors === PAKISTAN_SUBREDDITS.length) {
+    await mapLimit(jobs, cfg.concurrency, (j) => fetchListing(j.path, j.query));
+
+    if (allSignals.length === 0 && requests > 0 && errors >= requests) {
       return {
         status: "error",
         signals: [],
-        reason: "All Reddit subreddit requests failed",
+        reason: rateLimited
+          ? "Reddit rate limit (HTTP 429)"
+          : "All Reddit requests failed",
       } satisfies ConnectorFetchResult;
     }
 

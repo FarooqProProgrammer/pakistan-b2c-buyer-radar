@@ -1,3 +1,4 @@
+import { runFreeSiteSearch } from "./free-web-search";
 import type {
   ConnectorFetchResult,
   RawSignalInput,
@@ -71,49 +72,20 @@ export const publicWebConnector: SourceConnector = {
   isConfigured() {
     return true;
   },
-  async fetchSignals({ keywords, cities }): Promise<ConnectorFetchResult> {
-    const cleaned = keywords.map((k) => k.trim()).filter(Boolean);
-    if (cleaned.length === 0) {
-      return { status: "skipped", signals: [], reason: "No keywords provided" };
-    }
-
-    const keywordClause = cleaned.slice(0, 3).map((k) => `"${k}"`).join(" OR ");
-    const cityClause =
-      cities.length > 0
-        ? ` (${cities.slice(0, 2).map((c) => `"${c}"`).join(" OR ")})`
-        : " Pakistan";
-    const q = `(${keywordClause}) ("looking for" OR "need" OR "chahiye" OR "kahan se milega")${cityClause}`;
-
-    try {
-      const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(
-        q
-      )}&kl=pk-en`;
-
-      const res = await fetch(url, {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (compatible; PakistanBuyerRadar/1.0; +https://github.com/open-source)",
-        },
-      });
-
-      if (!res.ok) {
-        return {
-          status: "error",
-          signals: [],
-          reason: `Public web scraper HTTP ${res.status}`,
-        };
-      }
-
-      const html = await res.text();
-      const signals = parseDuckDuckGoHtml(html);
-      return { status: "success", signals };
-    } catch (err) {
-      return {
-        status: "error",
-        signals: [],
-        reason:
-          err instanceof Error ? err.message : "Public web scraper failed",
-      };
-    }
+  async fetchSignals({
+    keywords,
+    cities,
+    competitors,
+    depth,
+  }): Promise<ConnectorFetchResult> {
+    return runFreeSiteSearch({
+      source: "public_web",
+      siteClause: "",
+      defaultAuthor: "public-web",
+      keywords,
+      cities,
+      competitors,
+      depth,
+    });
   },
 };

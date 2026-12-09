@@ -16,6 +16,7 @@ import type { SourceName } from "@/connectors/types";
 import { matchesCityFilter, scoreBuyerIntent } from "@/ai/intent-scorer";
 import { dispatchDigestAlert, dispatchLeadAlerts } from "@/alerts/dispatcher";
 import { isTooOld } from "@/lib/freshness";
+import { mapLimit, parseDepth } from "@/lib/scrape-depth";
 import { extractContactPhone, isIdentifiableAuthor } from "@/lib/lead-quality";
 import { sourceLabel } from "@/lib/sources";
 
@@ -72,12 +73,24 @@ export async function runWatchlistPoll(
   const candidateSignalIds = new Set<number>();
   const jobRunIds: number[] = [];
 
-  for (const source of sources) {
+  // Fetch sources in parallel (network bound), then persist sequentially.
+  const depth = parseDepth(wl.scrapeDepth);
+  const fetched = await mapLimit(sources, 3, async (source) => {
     const connector = getConnector(source);
-    if (!connector) continue;
-
+    if (!connector) return null;
     const startedAt = new Date().toISOString();
-    const result = await connector.fetchSignals({ keywords, cities, competitors });
+    const result = await connector.fetchSignals({
+      keywords,
+      cities,
+      competitors,
+      depth,
+    });
+    return { source, startedAt, result };
+  });
+
+  for (const item of fetched) {
+    if (!item) continue;
+    const { source, startedAt, result } = item;
     let signalsFound = 0;
 
     if (result.status === "success") {
