@@ -29,9 +29,7 @@ export function buildRedditSearchQueries(keywords: string[]): string[] {
   if (cleaned.length === 0) return [];
 
   const keywordClause = cleaned.map((k) => `"${k}"`).join(" OR ");
-  const intentClause = BUYER_INTENT_MODIFIERS.slice(0, 4)
-    .map((m) => `"${m}"`)
-    .join(" OR ");
+  const intentClause = BUYER_INTENT_MODIFIERS.map((m) => `"${m}"`).join(" OR ");
 
   return [`(${keywordClause}) (${intentClause})`, `(${keywordClause})`];
 }

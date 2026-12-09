@@ -123,6 +123,17 @@ function initializeTables(sqlite: SqliteAdapter) {
       started_at TEXT NOT NULL,
       finished_at TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS signal_evaluations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      watchlist_id INTEGER NOT NULL REFERENCES watchlists(id) ON DELETE CASCADE,
+      raw_signal_id INTEGER NOT NULL REFERENCES raw_signals(id) ON DELETE CASCADE,
+      is_qualified INTEGER NOT NULL DEFAULT 0,
+      evaluated_at TEXT NOT NULL
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS signal_eval_wl_sig_idx
+      ON signal_evaluations (watchlist_id, raw_signal_id);
   `);
 }
 
@@ -142,7 +153,7 @@ export function createDb(dbPath?: string): {
 
   const sqlite = createSqliteAdapter(resolvedPath);
   initializeTables(sqlite);
-  const db = drizzle(sqlite as unknown as Parameters<typeof drizzle>[0], { schema });
+  const db = drizzle(sqlite as never, { schema });
   return { db, sqlite };
 }
 

@@ -64,8 +64,13 @@ describe("alert dispatcher", () => {
     expect(fetchMock.mock.calls[0][0]).toContain("api.telegram.org/bot");
   });
 
-  it("sends JSON POST to webhook and handles HTTP 500 without throwing", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 500 });
+  it("sends JSON POST to webhook, logs errors on HTTP 500 without throwing, and uses safe HTML for Telegram", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      text: async () => "Internal Server Error",
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     const configs: AlertConfig[] = [
@@ -81,5 +86,37 @@ describe("alert dispatcher", () => {
 
     const res = await dispatchLeadAlerts({ lead: sampleLead, configs });
     expect(res).toEqual({ sent: 0, failed: 1 });
+    expect(errSpy).toHaveBeenCalled();
+    errSpy.mockRestore();
+  });
+
+  it("escapes Telegram HTML entities so underscores in URLs do not fail", async () => {
+    process.env.TELEGRAM_BOT_TOKEN = "bot-token";
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const configs: AlertConfig[] = [
+      {
+        id: 1,
+        channel: "telegram",
+        target: "123456",
+        minScore: 50,
+        isEnabled: true,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+
+    const res = await dispatchLeadAlerts({
+      lead: {
+        ...sampleLead,
+        url: "https://reddit.com/r/pakistan/comments/abc/need_laptop_now/",
+        title: "Need <laptop> & mouse",
+      },
+      configs,
+    });
+    expect(res).toEqual({ sent: 1, failed: 0 });
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body.parse_mode).toBe("HTML");
+    expect(body.text).toContain("&lt;laptop&gt; &amp; mouse");
   });
 });

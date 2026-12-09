@@ -99,4 +99,25 @@ describe("bilingual buyer intent scorer", () => {
     expect(matchesCityFilter("lahore", ["Lahore"])).toBe(true);
     expect(matchesCityFilter("Multan", [])).toBe(true);
   });
+
+  it("rejects seller posts even when they contain a question mark or Roman Urdu seller wording", async () => {
+    const qSeller = await scoreBuyerIntent(
+      {
+        source: "reddit",
+        title: "Original Nike shoes available DM for price? Karachi delivery",
+        body: "",
+      },
+      ["shoes"]
+    );
+    const romanSeller = await scoreBuyerIntent(
+      {
+        source: "public_web",
+        title: "Imported watches available hain inbox karein Lahore",
+        body: "For sale",
+      },
+      ["watches"]
+    );
+    expect(qSeller.isBuyer).toBe(false);
+    expect(romanSeller.isBuyer).toBe(false);
+  });
 });

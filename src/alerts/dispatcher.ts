@@ -13,16 +13,31 @@ export interface LeadPayload {
   title: string;
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 function formatTelegramMessage(lead: LeadPayload): string {
   const lines = [
-    `🎯 *New Buyer Lead* (Score: ${lead.intentScore}/100)`,
-    lead.extractedProduct ? `*Product:* ${lead.extractedProduct}` : null,
-    lead.extractedCity ? `*City:* ${lead.extractedCity}` : null,
-    lead.budgetPkr ? `*Budget:* PKR ${lead.budgetPkr.toLocaleString()}` : null,
-    `*Source:* ${lead.source}`,
-    `*Post:* ${lead.title}`,
-    `*Link:* ${lead.url}`,
-    lead.suggestedReply ? `\n*Draft Reply:*\n${lead.suggestedReply}` : null,
+    `🎯 <b>New Buyer Lead</b> (Score: ${lead.intentScore}/100)`,
+    lead.extractedProduct
+      ? `<b>Product:</b> ${escapeHtml(lead.extractedProduct)}`
+      : null,
+    lead.extractedCity
+      ? `<b>City:</b> ${escapeHtml(lead.extractedCity)}`
+      : null,
+    lead.budgetPkr
+      ? `<b>Budget:</b> PKR ${lead.budgetPkr.toLocaleString()}`
+      : null,
+    `<b>Source:</b> ${escapeHtml(lead.source)}`,
+    `<b>Post:</b> ${escapeHtml(lead.title)}`,
+    `<b>Link:</b> ${escapeHtml(lead.url)}`,
+    lead.suggestedReply
+      ? `\n<b>Draft Reply:</b>\n${escapeHtml(lead.suggestedReply)}`
+      : null,
   ].filter(Boolean);
 
   return lines.join("\n");
@@ -44,6 +59,10 @@ export async function dispatchLeadAlerts(params: {
       if (config.channel === "telegram") {
         const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
         if (!token) {
+          console.error("Alert dispatch failed: TELEGRAM_BOT_TOKEN is not set", {
+            configId: config.id,
+            channel: config.channel,
+          });
           failed++;
           continue;
         }
@@ -55,13 +74,19 @@ export async function dispatchLeadAlerts(params: {
             body: JSON.stringify({
               chat_id: config.target,
               text: formatTelegramMessage(lead),
-              parse_mode: "Markdown",
+              parse_mode: "HTML",
               disable_web_page_preview: true,
             }),
           }
         );
         if (res.ok) sent++;
-        else failed++;
+        else {
+          console.error("Telegram alert dispatch failed", {
+            configId: config.id,
+            status: res.status,
+          });
+          failed++;
+        }
       } else if (config.channel === "webhook") {
         const res = await fetch(config.target, {
           method: "POST",
@@ -72,9 +97,21 @@ export async function dispatchLeadAlerts(params: {
           }),
         });
         if (res.ok) sent++;
-        else failed++;
+        else {
+          console.error("Webhook alert dispatch failed", {
+            configId: config.id,
+            target: config.target,
+            status: res.status,
+          });
+          failed++;
+        }
       }
-    } catch {
+    } catch (err) {
+      console.error("Alert dispatch threw error", {
+        configId: config.id,
+        channel: config.channel,
+        error: err instanceof Error ? err.message : String(err),
+      });
       failed++;
     }
   }

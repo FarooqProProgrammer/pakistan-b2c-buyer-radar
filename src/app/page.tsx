@@ -113,7 +113,7 @@ export default function LeadFeedPage() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Lead Feed</h1>
             <p className="text-sm text-muted-foreground">
-              Real-time Pakistani B2C buyer-intent posts scored for outreach.
+              Real-time Pakistani B2C buyer-intent posts scored for outreach
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -137,25 +137,25 @@ export default function LeadFeedPage() {
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Matching Leads</CardDescription>
-              <CardTitle className="text-2xl">{stats.total}</CardTitle>
+              <CardTitle className="text-2xl tabular-nums">{stats.total}</CardTitle>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>High Intent (80+)</CardDescription>
-              <CardTitle className="text-2xl">{stats.highIntent}</CardTitle>
+              <CardTitle className="text-2xl tabular-nums">{stats.highIntent}</CardTitle>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>New / Uncontacted</CardDescription>
-              <CardTitle className="text-2xl">{stats.fresh}</CardTitle>
+              <CardTitle className="text-2xl tabular-nums">{stats.fresh}</CardTitle>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Contacted / Won</CardDescription>
-              <CardTitle className="text-2xl">{stats.contactedOrWon}</CardTitle>
+              <CardTitle className="text-2xl tabular-nums">{stats.contactedOrWon}</CardTitle>
             </CardHeader>
           </Card>
         </div>
@@ -174,6 +174,13 @@ export default function LeadFeedPage() {
               <Select
                 value={statusFilter}
                 onValueChange={(v) => setStatusFilter(v ?? "all")}
+                items={{
+                  all: "All statuses",
+                  new: "New",
+                  contacted: "Contacted",
+                  won: "Won",
+                  dismissed: "Dismissed",
+                }}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="All statuses" />
@@ -193,6 +200,9 @@ export default function LeadFeedPage() {
               <Select
                 value={cityFilter}
                 onValueChange={(v) => setCityFilter(v ?? "all")}
+                items={Object.fromEntries(
+                  CITIES.map((city) => [city, city === "all" ? "All cities" : city])
+                )}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="All cities" />
@@ -212,6 +222,13 @@ export default function LeadFeedPage() {
               <Select
                 value={sourceFilter}
                 onValueChange={(v) => setSourceFilter(v ?? "all")}
+                items={{
+                  all: "All sources",
+                  reddit: "Reddit PK",
+                  public_web: "Open Web Scraper",
+                  serpapi: "SerpAPI",
+                  youtube: "YouTube PK",
+                }}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="All sources" />
@@ -231,6 +248,10 @@ export default function LeadFeedPage() {
               <Select
                 value={watchlistFilter}
                 onValueChange={(v) => setWatchlistFilter(v ?? "all")}
+                items={{
+                  all: "All watchlists",
+                  ...Object.fromEntries(watchlists.map((wl) => [String(wl.id), wl.name])),
+                }}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="All watchlists" />

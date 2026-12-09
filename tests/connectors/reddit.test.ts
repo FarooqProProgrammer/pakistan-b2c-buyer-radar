@@ -85,4 +85,10 @@ describe("reddit connector", () => {
     expect(res.signals).toHaveLength(1);
     expect(res.signals[0].externalId).toBe("t3_xyz789");
   });
+
+  it("includes Roman Urdu buyer modifiers in Reddit search queries", () => {
+    const queries = buildRedditSearchQueries(["laptop"]);
+    expect(queries.join(" ").toLowerCase()).toContain("chahiye");
+    expect(queries.join(" ").toLowerCase()).toContain("kahan se");
+  });
 });

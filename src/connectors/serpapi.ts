@@ -64,7 +64,12 @@ export const serpapiConnector: SourceConnector = {
       const signals: RawSignalInput[] = [];
 
       for (const item of results) {
-        if (!item.link) continue;
+        if (!item.link || !item.link.startsWith("http")) continue;
+        const parsedDate = item.date ? new Date(item.date) : null;
+        const publishedAt =
+          parsedDate && !Number.isNaN(parsedDate.getTime())
+            ? parsedDate.toISOString()
+            : new Date().toISOString();
         signals.push({
           source: "serpapi",
           externalId: item.link,
@@ -72,9 +77,7 @@ export const serpapiConnector: SourceConnector = {
           authorHandle: item.link.includes("x.com") ? "x-post" : "fb-group-post",
           title: item.title ?? "",
           body: item.snippet ?? "",
-          publishedAt: item.date
-            ? new Date(item.date).toISOString()
-            : new Date().toISOString(),
+          publishedAt,
         });
       }
 

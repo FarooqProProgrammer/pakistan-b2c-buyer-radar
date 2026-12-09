@@ -140,6 +140,29 @@ describe("inngest pipeline helpers", () => {
     expect(buyerRes.leadId).not.toBeNull();
     expect(sellerRes.leadId).toBeNull();
     expect(db.select().from(leads).all()).toHaveLength(1);
+
+    // Re-polling the same rejected seller signal must not queue it for re-scoring
+    vi.spyOn(registry, "getConnector").mockImplementation(() => ({
+      name: "reddit",
+      label: "Reddit PK",
+      isConfigured: () => true,
+      fetchSignals: async () => ({
+        status: "success",
+        signals: [
+          {
+            source: "reddit",
+            externalId: "t3_seller",
+            url: "https://reddit.com/r/pakistan/seller",
+            authorHandle: "u/s1",
+            title: "Mechanical keyboard available in stock DM for price",
+            body: "Order now wholesale",
+            publishedAt: new Date().toISOString(),
+          },
+        ],
+      }),
+    }));
+    const repoll = await runWatchlistPoll(db, wl.id);
+    expect(repoll.rawSignalIds).toHaveLength(0);
     sqlite.close();
   });
 

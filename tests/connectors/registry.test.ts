@@ -135,4 +135,61 @@ describe("connector registry & optional connectors", () => {
     expect(publicWeb?.configured).toBe(true);
     expect(serp?.configured).toBe(false);
   });
+
+  it("SerpAPI handles relative dates like '2 days ago' without throwing", async () => {
+    process.env.SERPAPI_API_KEY = "test-serp-key";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          organic_results: [
+            {
+              position: 1,
+              title: "Looking for GPU in Lahore",
+              link: "https://facebook.com/groups/pc/posts/123",
+              snippet: "Need RTX 3060 under 80k",
+              date: "2 days ago",
+            },
+          ],
+        }),
+      })
+    );
+
+    const res = await getConnector("serpapi").fetchSignals({
+      keywords: ["gpu"],
+      cities: ["Lahore"],
+    });
+    expect(res.status).toBe("success");
+    expect(res.signals).toHaveLength(1);
+    expect(Number.isNaN(Date.parse(res.signals[0].publishedAt))).toBe(false);
+  });
+
+  it("public_web parses snippets per result block even when an earlier result has no snippet", async () => {
+    const html = `
+      <div class="result results_links">
+        <a class="result__a" href="https://example.com/1">First Title</a>
+      </div>
+      <div class="result results_links">
+        <a class="result__a" href="https://example.com/2">Second Title</a>
+        <a class="result__snippet">Second Snippet</a>
+      </div>
+    `;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        text: async () => html,
+      })
+    );
+
+    const res = await getConnector("public_web").fetchSignals({
+      keywords: ["laptop"],
+      cities: [],
+    });
+    expect(res.status).toBe("success");
+    expect(res.signals).toHaveLength(2);
+    expect(res.signals[0].body).toBe("");
+    expect(res.signals[1].body).toBe("Second Snippet");
+  });
 });

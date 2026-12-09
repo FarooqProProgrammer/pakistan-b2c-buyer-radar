@@ -5,6 +5,7 @@ import {
   jobRuns,
   leads,
   rawSignals,
+  signalEvaluations,
   watchlists,
 } from "@/db/schema";
 import { getConnector } from "@/connectors/registry";
@@ -68,7 +69,7 @@ export async function runWatchlistPoll(
           .returning({ id: rawSignals.id })
           .get();
 
-        let signalId = inserted?.id;
+        let signalId: number | undefined = inserted?.id;
         if (!signalId) {
           const existing = db
             .select({ id: rawSignals.id })
@@ -84,18 +85,18 @@ export async function runWatchlistPoll(
         }
 
         if (signalId) {
-          const alreadyLead = db
-            .select({ id: leads.id })
-            .from(leads)
+          const alreadyEvaluated = db
+            .select({ id: signalEvaluations.id })
+            .from(signalEvaluations)
             .where(
               and(
-                eq(leads.watchlistId, watchlistId),
-                eq(leads.rawSignalId, signalId)
+                eq(signalEvaluations.watchlistId, watchlistId),
+                eq(signalEvaluations.rawSignalId, signalId)
               )
             )
             .get();
 
-          if (!alreadyLead) {
+          if (!alreadyEvaluated) {
             candidateSignalIds.add(signalId);
           }
         }
@@ -153,13 +154,22 @@ export async function runSignalScore(
     keywords
   );
 
-  if (!scored.isBuyer || scored.intentScore < wl.minIntentScore) {
+  if (
+    !scored.isBuyer ||
+    scored.intentScore < wl.minIntentScore ||
+    !matchesCityFilter(scored.extractedCity, allowedCities)
+  ) {
+    db.insert(signalEvaluations)
+      .values({ watchlistId, rawSignalId, isQualified: false })
+      .onConflictDoNothing()
+      .run();
     return { leadId: null };
   }
 
-  if (!matchesCityFilter(scored.extractedCity, allowedCities)) {
-    return { leadId: null };
-  }
+  db.insert(signalEvaluations)
+    .values({ watchlistId, rawSignalId, isQualified: true })
+    .onConflictDoNothing()
+    .run();
 
   const inserted = db
     .insert(leads)

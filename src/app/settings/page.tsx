@@ -150,7 +150,7 @@ export default function SettingsPage() {
         {/* Connectors Grid (Mobbin Rox / LangChain Integrations style) */}
         <section className="space-y-3">
           <h2 className="text-sm font-medium text-muted-foreground">
-            DATA SOURCES
+            Data sources
           </h2>
           <div className="grid gap-4 sm:grid-cols-2">
             {connectors.map((c) => (
@@ -193,7 +193,7 @@ export default function SettingsPage() {
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-medium text-muted-foreground">
-              ALERT CHANNELS
+              Alert channels
             </h2>
             <Button size="sm" variant="outline" onClick={sendTestAlert}>
               <Bell className="mr-1.5 size-3.5" />
@@ -302,7 +302,7 @@ export default function SettingsPage() {
         {/* Recent Job Runs Table */}
         <section className="space-y-3">
           <h2 className="text-sm font-medium text-muted-foreground">
-            RECENT JOB RUNS
+            Recent job runs
           </h2>
           <Card>
             <CardContent className="pt-6">

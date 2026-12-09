@@ -80,7 +80,7 @@ export function LeadCard({
           <div className="flex flex-wrap items-center gap-2">
             <Badge
               variant={lead.intentScore >= 80 ? "default" : "secondary"}
-              className="font-mono"
+              className="font-mono tabular-nums"
             >
               Score {lead.intentScore}
             </Badge>
@@ -95,8 +95,8 @@ export function LeadCard({
               </Badge>
             )}
             {lead.budgetPkr && (
-              <Badge variant="secondary" className="gap-1">
-                <Wallet className="size-3" />
+              <Badge variant="secondary" className="gap-1 tabular-nums">
+                <Wallet className="size-3" strokeWidth={1.5} />
                 PKR {lead.budgetPkr.toLocaleString()}
               </Badge>
             )}

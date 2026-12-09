@@ -23,10 +23,10 @@ export function Nav({ children }: { children: React.ReactNode }) {
         <div className="flex items-center justify-between px-4 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Radar className="size-4" />
+              <Radar className="size-4" strokeWidth={1.5} />
             </div>
             <div className="leading-tight">
-              <p className="text-sm font-semibold tracking-tight">
+              <p className="text-sm font-medium tracking-tight">
                 Buyer Radar
               </p>
               <p className="text-xs text-muted-foreground">Pakistan B2C</p>
@@ -50,7 +50,7 @@ export function Nav({ children }: { children: React.ReactNode }) {
                 className="w-full justify-start gap-2.5 font-medium"
                 render={<Link href={item.href} />}
               >
-                <Icon className="size-4" />
+                <Icon className="size-4" strokeWidth={1.5} />
                 {item.label}
               </Button>
             );
@@ -59,7 +59,7 @@ export function Nav({ children }: { children: React.ReactNode }) {
 
         <Separator />
         <div className="p-4 text-xs text-muted-foreground">
-          Human-in-the-loop outreach • No private group scraping
+          Human-in-the-loop outreach, public posts only
         </div>
       </aside>
 

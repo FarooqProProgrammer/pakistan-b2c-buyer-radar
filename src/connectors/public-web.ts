@@ -18,15 +18,22 @@ function decodeHtmlEntities(input: string): string {
 
 export function parseDuckDuckGoHtml(html: string): RawSignalInput[] {
   const signals: RawSignalInput[] = [];
+  const blockRegex =
+    /<div[^>]*class="[^"]*\bresult\b[^"]*"[^>]*>([\s\S]*?)(?=<div[^>]*class="[^"]*\bresult\b[^"]*"|$)/gi;
   const linkRegex =
-    /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+    /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>|<a[^>]*href="([^"]+)"[^>]*class="[^"]*result__a[^"]*"[^>]*>([\s\S]*?)<\/a>/i;
   const snippetRegex =
-    /<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>|<div[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/div>/gi;
+    /<(?:a|div)[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/(?:a|div)>/i;
 
-  const links: Array<{ url: string; title: string }> = [];
-  let match: RegExpExecArray | null;
-  while ((match = linkRegex.exec(html)) !== null) {
-    let rawUrl = decodeHtmlEntities(match[1]);
+  let blockMatch: RegExpExecArray | null;
+  while ((blockMatch = blockRegex.exec(html)) !== null) {
+    const block = blockMatch[1];
+    const linkMatch = linkRegex.exec(block);
+    if (!linkMatch) continue;
+
+    let rawUrl = decodeHtmlEntities(linkMatch[1] ?? linkMatch[3] ?? "");
+    const title = decodeHtmlEntities(linkMatch[2] ?? linkMatch[4] ?? "");
+
     if (rawUrl.includes("uddg=")) {
       try {
         const parsed = new URL(
@@ -38,27 +45,19 @@ export function parseDuckDuckGoHtml(html: string): RawSignalInput[] {
         // keep rawUrl
       }
     }
-    links.push({
-      url: rawUrl,
-      title: decodeHtmlEntities(match[2]),
-    });
-  }
 
-  const snippets: string[] = [];
-  while ((match = snippetRegex.exec(html)) !== null) {
-    snippets.push(decodeHtmlEntities(match[1] ?? match[2] ?? ""));
-  }
+    if (!rawUrl.startsWith("http")) continue;
 
-  for (let i = 0; i < links.length; i++) {
-    const item = links[i];
-    if (!item.url.startsWith("http")) continue;
+    const snippetMatch = snippetRegex.exec(block);
+    const body = snippetMatch ? decodeHtmlEntities(snippetMatch[1]) : "";
+
     signals.push({
       source: "public_web",
-      externalId: item.url,
-      url: item.url,
+      externalId: rawUrl,
+      url: rawUrl,
       authorHandle: "public-web",
-      title: item.title,
-      body: snippets[i] ?? item.title,
+      title,
+      body,
       publishedAt: new Date().toISOString(),
     });
   }

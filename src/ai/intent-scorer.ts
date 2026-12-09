@@ -28,12 +28,11 @@ const PAKISTAN_CITIES = [
 const BUYER_PATTERNS = [
   /\b(need|looking for|want to buy|wtb|anyone selling|where can i buy|where to buy|recommend|suggest|best place to buy)\b/i,
   /\b(chahiye|chahie|kahan se milega|kahan se mil sakta|kidhar se milega|kitne ka milega|price kia hai|price kya hai|lena hai|kharidna)\b/i,
-  /\?/i,
 ];
 
 const SELLER_PATTERNS = [
-  /\b(available in stock|in stock|dm for price|dm for order|inbox for price|wholesale|we sell|our store|cash on delivery available|order now|limited stock|price rs\.?|brand new sealed available)\b/i,
-  /\b(dastiyab hai|stock available|order karein|rabta karein)\b/i,
+  /\b(available in stock|in stock|dm for price|dm for order|inbox for price|wholesale|we sell|our store|cash on delivery available|order now|limited stock|price rs\.?|brand new sealed available|for sale|we are selling|i am selling)\b/i,
+  /\b(dastiyab hai|stock available|available hain|order karein|rabta karein|inbox karein)\b/i,
 ];
 
 export function extractCity(text: string): string | null {
@@ -102,7 +101,7 @@ function heuristicScore(
     if (pat.test(combined)) buyerHits++;
   }
 
-  if (sellerHits > 0 && buyerHits === 0) {
+  if (sellerHits > 0) {
     return {
       isBuyer: false,
       intentScore: 15,
@@ -111,19 +110,6 @@ function heuristicScore(
       extractedCity,
       budgetPkr,
       intentReason: "Matches seller/promotional listing pattern.",
-      suggestedReply: "",
-    };
-  }
-
-  if (sellerHits >= 2) {
-    return {
-      isBuyer: false,
-      intentScore: 20,
-      extractedProduct: matchedKeyword,
-      extractedCategory: null,
-      extractedCity,
-      budgetPkr,
-      intentReason: "Multiple seller/store keywords detected.",
       suggestedReply: "",
     };
   }
@@ -212,9 +198,12 @@ export async function scoreBuyerIntent(
     if (!raw) return heuristicScore(signal, watchlistKeywords);
 
     const parsed = JSON.parse(raw) as Partial<IntentScoreResult>;
+    const parsedScore = Number(parsed.intentScore ?? 0);
     return {
       isBuyer: Boolean(parsed.isBuyer),
-      intentScore: Math.min(100, Math.max(0, Number(parsed.intentScore ?? 0))),
+      intentScore: Number.isFinite(parsedScore)
+        ? Math.min(100, Math.max(0, parsedScore))
+        : 0,
       extractedProduct: parsed.extractedProduct ?? null,
       extractedCategory: parsed.extractedCategory ?? null,
       extractedCity: parsed.extractedCity ?? null,

@@ -100,6 +100,31 @@ export const jobRuns = sqliteTable("job_runs", {
   finishedAt: text("finished_at"),
 });
 
+export const signalEvaluations = sqliteTable(
+  "signal_evaluations",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    watchlistId: integer("watchlist_id")
+      .notNull()
+      .references(() => watchlists.id, { onDelete: "cascade" }),
+    rawSignalId: integer("raw_signal_id")
+      .notNull()
+      .references(() => rawSignals.id, { onDelete: "cascade" }),
+    isQualified: integer("is_qualified", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    evaluatedAt: text("evaluated_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+  },
+  (table) => [
+    uniqueIndex("signal_eval_wl_sig_idx").on(
+      table.watchlistId,
+      table.rawSignalId
+    ),
+  ]
+);
+
 export type Watchlist = typeof watchlists.$inferSelect;
 export type NewWatchlist = typeof watchlists.$inferInsert;
 export type RawSignal = typeof rawSignals.$inferSelect;
