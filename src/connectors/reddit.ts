@@ -109,6 +109,30 @@ export function parseRedditListing(json: unknown): RawSignalInput[] {
   return signals;
 }
 
+async function getRedditOAuthToken(): Promise<string | null> {
+  const clientId = process.env.REDDIT_CLIENT_ID?.trim();
+  const clientSecret = process.env.REDDIT_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) return null;
+
+  try {
+    const basic = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
+    const res = await fetch("https://www.reddit.com/api/v1/access_token", {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basic}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "PakistanBuyerRadar/1.0 (OAuth2 intent monitor)",
+      },
+      body: "grant_type=client_credentials",
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { access_token?: string };
+    return data.access_token ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export const redditConnector: SourceConnector = {
   name: "reddit",
   label: "Reddit (Pakistan Subreddits)",
@@ -122,6 +146,17 @@ export const redditConnector: SourceConnector = {
       return { status: "skipped", signals: [], reason: "No keywords provided" };
     }
 
+    const oauthToken = await getRedditOAuthToken();
+    const baseHost = oauthToken
+      ? "https://oauth.reddit.com"
+      : "https://www.reddit.com";
+    const headers: Record<string, string> = {
+      "User-Agent": "PakistanBuyerRadar/1.0 (B2C intent monitor)",
+    };
+    if (oauthToken) {
+      headers.Authorization = `Bearer ${oauthToken}`;
+    }
+
     const seen = new Set<string>();
     const allSignals: RawSignalInput[] = [];
     let requests = 0;
@@ -133,15 +168,13 @@ export const redditConnector: SourceConnector = {
       for (let page = 0; page < cfg.redditPages; page++) {
         if (rateLimited) return;
         const url: string =
-          `https://www.reddit.com${path}?q=${encodeURIComponent(query)}` +
+          `${baseHost}${path}?q=${encodeURIComponent(query)}` +
           `&sort=new&limit=100${path.startsWith("/r/") ? "&restrict_sr=1" : ""}` +
           (after ? `&after=${after}` : "");
         requests++;
         try {
           await sleep(80 + Math.floor(Math.random() * 200));
-          const res: Response = await fetch(url, {
-            headers: { "User-Agent": "PakistanBuyerRadar/1.0 (B2C intent monitor)" },
-          });
+          const res: Response = await fetch(url, { headers });
           if (res.status === 429) {
             rateLimited = true;
             errors++;

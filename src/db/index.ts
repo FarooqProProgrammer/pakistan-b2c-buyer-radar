@@ -104,6 +104,9 @@ function initializeTables(sqlite: SqliteAdapter) {
       last_handoff_at TEXT,
       assigned_to TEXT,
       assigned_at TEXT,
+      contact_phone TEXT,
+      contact_email TEXT,
+      contact_handle TEXT,
       status TEXT NOT NULL DEFAULT 'new',
       alerted_at TEXT,
       created_at TEXT NOT NULL
@@ -222,18 +225,55 @@ function initializeTables(sqlite: SqliteAdapter) {
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
-  `);
 
-  const wlCols = new Set(
-    (sqlite.prepare("PRAGMA table_info(watchlists)").all() as Array<{ name: string }>).map(
-      (c) => c.name
-    )
-  );
-  if (!wlCols.has("scrape_depth")) {
-    sqlite.exec(
-      "ALTER TABLE watchlists ADD COLUMN scrape_depth TEXT NOT NULL DEFAULT 'standard'"
+    CREATE TABLE IF NOT EXISTS campaigns (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      offer_summary TEXT NOT NULL,
+      target_audience TEXT NOT NULL DEFAULT '',
+      daily_limit INTEGER NOT NULL DEFAULT 20,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL
     );
-  }
+
+    CREATE TABLE IF NOT EXISTS prospects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+      company_name TEXT NOT NULL,
+      website_url TEXT NOT NULL DEFAULT '',
+      website_summary TEXT NOT NULL DEFAULT '',
+      decision_maker_name TEXT NOT NULL DEFAULT '',
+      decision_maker_role TEXT NOT NULL DEFAULT '',
+      email TEXT NOT NULL DEFAULT '',
+      email_status TEXT NOT NULL DEFAULT 'unverified',
+      picked_reason TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT 'manual',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS outbox_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+      prospect_id INTEGER NOT NULL REFERENCES prospects(id) ON DELETE CASCADE,
+      subject TEXT NOT NULL,
+      body TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending_approval',
+      sent_at TEXT,
+      error_message TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS outreach_replies (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      outbox_message_id INTEGER REFERENCES outbox_messages(id) ON DELETE SET NULL,
+      prospect_id INTEGER NOT NULL REFERENCES prospects(id) ON DELETE CASCADE,
+      from_email TEXT NOT NULL,
+      body TEXT NOT NULL,
+      classification TEXT NOT NULL DEFAULT 'other',
+      suggested_followup TEXT NOT NULL DEFAULT '',
+      received_at TEXT NOT NULL
+    );
+  `);
 
   const leadCols = sqlite.prepare("PRAGMA table_info(leads)").all() as Array<{
     name: string;
@@ -267,8 +307,27 @@ function initializeTables(sqlite: SqliteAdapter) {
   if (!colNames.has("assigned_at")) {
     sqlite.exec("ALTER TABLE leads ADD COLUMN assigned_at TEXT");
   }
+  if (!colNames.has("contact_phone")) {
+    sqlite.exec("ALTER TABLE leads ADD COLUMN contact_phone TEXT");
+  }
+  if (!colNames.has("contact_email")) {
+    sqlite.exec("ALTER TABLE leads ADD COLUMN contact_email TEXT");
+  }
+  if (!colNames.has("contact_handle")) {
+    sqlite.exec("ALTER TABLE leads ADD COLUMN contact_handle TEXT");
+  }
+  const wlCols = new Set(
+    (sqlite.prepare("PRAGMA table_info(watchlists)").all() as Array<{ name: string }>).map(
+      (c) => c.name
+    )
+  );
+  if (!wlCols.has("scrape_depth")) {
+    sqlite.exec(
+      "ALTER TABLE watchlists ADD COLUMN scrape_depth TEXT NOT NULL DEFAULT 'standard'"
+    );
+  }
+
   const addedCols: Array<[string, string]> = [
-    ["contact_phone", "TEXT"],
     ["contacted_at", "TEXT"],
     ["closed_at", "TEXT"],
     ["deal_value_pkr", "INTEGER"],

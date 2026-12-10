@@ -83,6 +83,30 @@ const SELLER_PATTERNS = [
   /(دستیاب ہے|آرڈر کریں|رابطہ کریں|ہول سیل)/,
 ];
 
+// Software / web / mobile-app client demand (someone who wants to HIRE a developer).
+const DEV_TERMS =
+  "(?:web ?developer|website|web ?site|web ?app|mobile app|android app|ios app|app developer|software developer|software house|developer|web designer|ecommerce store|e-commerce store|shopify|woocommerce|wordpress|react native|flutter|mvp|landing page|erp|crm|pos system)";
+
+const DEV_BUYER_PATTERNS = [
+  new RegExp(
+    `\\b(need|needs|looking for|looking to hire|want|wanted|hire|hiring|require|required|seeking|recommend|suggest)\\b[^.\\n]{0,40}\\b${DEV_TERMS}\\b`,
+    "i"
+  ),
+  new RegExp(
+    `\\b${DEV_TERMS}\\b[^.\\n]{0,30}\\b(banwani|banwana|banani|banana|banvana|banwa do|develop karwani|chahiye|chahie|chahiye hai|kon bana|kaun bana|batao|suggest karein|recommend karein)\\b`,
+    "i"
+  ),
+  /\b(kisi ko pata|koi acha|koi achi|koi achha)\b[^.\n]{0,30}\b(developer|software house|web designer|website|app)\b/i,
+];
+
+const DEV_SELLER_PATTERNS = [
+  /\b(we offer|we provide|we build|we develop|our services|hire us|hire me|i am a (?:web|app|freelance|full ?stack)|freelancer available|available for (?:work|projects|hire)|my portfolio|our portfolio|contact us for|dm for (?:web|app|development)|services offered|web development services|app development services|software house in)\b/i,
+];
+
+export function isDevServicesContext(text: string): boolean {
+  return new RegExp(`\\b${DEV_TERMS}\\b`, "i").test(text);
+}
+
 export function extractCity(text: string): string | null {
   const lower = text.toLowerCase();
   for (const city of PAKISTAN_CITIES) {
@@ -98,6 +122,72 @@ export function extractCity(text: string): string | null {
     if (hit) return city;
   }
   return null;
+}
+
+function normalizePakPhone(rawInput: string): string | null {
+  let raw = rawInput.replace(/[^\d+]/g, "");
+  if (raw.startsWith("00")) raw = `+${raw.slice(2)}`;
+  if (raw.startsWith("+")) {
+    const digits = raw.slice(1);
+    if (/^923\d{9}$/.test(digits)) return `+${digits}`;
+    if (/^92\d{10}$/.test(digits)) return `+${digits}`;
+  }
+  if (/^923\d{9}$/.test(raw)) return `+${raw}`;
+  if (/^03\d{9}$/.test(raw)) return `+92${raw.slice(1)}`;
+  if (/^3\d{9}$/.test(raw)) return `+92${raw}`;
+  return null;
+}
+
+export function extractContactInfo(text: string): {
+  contactPhone: string | null;
+  contactEmail: string | null;
+  contactHandle: string | null;
+} {
+  const haystack = text || "";
+
+  const emailMatch = haystack.match(
+    /\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/
+  );
+  const contactEmail = emailMatch ? emailMatch[0].toLowerCase() : null;
+
+  let contactPhone: string | null = null;
+  const phonePatterns = [
+    /(?:https?:\/\/)?(?:api\.)?whatsapp\.com\/send\?[^.\s]*?(?:phone|text)=([+\d%]{10,20})/i,
+    /(?:https?:\/\/)?wa\.me\/(\+?92\d{10}|\d{10,13})/i,
+    /(?:whats?app|call|phone|mobile|number|nmbr|contact)[:\s]*([+0]?\d[\d\s-]{9,16}\d)/i,
+    /(?:\+?92[\s-]?)?0?3\d{2}[\s-]?\d{7}\b/,
+    /\+?923\d{2}[\s-]?\d{7}\b/,
+  ];
+  for (const pattern of phonePatterns) {
+    const match = haystack.match(pattern);
+    if (!match) continue;
+    const candidate = decodeURIComponent(match[1] ?? match[0]);
+    const normalized = normalizePakPhone(candidate);
+    if (normalized) {
+      contactPhone = normalized;
+      break;
+    }
+  }
+
+  let working = haystack;
+  if (contactEmail) working = working.replace(emailMatch![0], " ");
+  if (contactPhone) {
+    working = working.replace(/\+?92[\s-]?\d[\d\s-]{8,14}\d/g, " ");
+  }
+
+  const handleMatch =
+    working.match(/(?:^|\s)(@[a-zA-Z0-9._]{3,30})\b/) ||
+    working.match(/(?:https?:\/\/)?(?:www\.)?t\.me\/([a-zA-Z0-9_]{4,32})/i) ||
+    working.match(
+      /(?:https?:\/\/)?(?:www\.)?(?:instagram|x|twitter)\.com\/([a-zA-Z0-9._]{2,30})/i
+    );
+  let contactHandle: string | null = null;
+  if (handleMatch) {
+    const raw = handleMatch[1] ?? handleMatch[0];
+    contactHandle = raw.startsWith("@") ? raw : `@${raw.replace(/^@/, "")}`;
+  }
+
+  return { contactPhone, contactEmail, contactHandle };
 }
 
 export function extractBudgetPkr(text: string): number | null {
@@ -154,13 +244,20 @@ function heuristicScore(
       combined.toLowerCase().includes(kw.toLowerCase())
     ) ?? null;
 
+  const devHits = DEV_BUYER_PATTERNS.filter((p) => p.test(combined)).length;
+  const isDev = devHits > 0;
+
   let sellerHits = 0;
   for (const pat of SELLER_PATTERNS) {
     if (pat.test(combined)) sellerHits++;
   }
+  for (const pat of DEV_SELLER_PATTERNS) {
+    if (pat.test(combined)) sellerHits++;
+  }
 
-  let buyerHits = 0;
+  let buyerHits = devHits;
   for (const pat of BUYER_PATTERNS) {
+    // Generic "best/recommend" phrasing must not count for dev posts twice.
     if (pat.test(combined)) buyerHits++;
   }
 
@@ -204,7 +301,13 @@ function heuristicScore(
   const urlNote = brandProfile?.storeUrl ? ` Details: ${brandProfile.storeUrl}` : "";
   const eta = deliveryEta(extractedCity);
 
-  const rawReply = isBuyer
+  const devLabel =
+    matchedKeyword ?? (combined.match(new RegExp(DEV_TERMS, "i"))?.[0] ?? "your project");
+  const rawReply = isBuyer && isDev
+    ? brandProfile?.tone === "Roman Urdu"
+      ? `Assalam-o-Alaikum!${storeTag} ${devLabel} pe hum kaam karte hain. Apni requirement share karein, free consultation aur quote de dein ge.${urlNote}`
+      : `Assalam-o-Alaikum! Saw you're looking for ${devLabel}.${storeTag} Happy to share relevant work and a quick quote if you send your requirements.${urlNote}`
+    : isBuyer
     ? brandProfile?.tone === "Roman Urdu"
       ? `Walaikum Assalam!${storeTag} ${productLabel}${cityNote} ke liye verified stock available hai (${codNote}). Delivery ${eta}.${guarantee}${urlNote}`
       : `Assalam-o-Alaikum! Saw you're looking for ${productLabel}${cityNote}.${storeTag} We have verified options with ${codNote}, delivery ${eta}.${guarantee}${urlNote}`
@@ -215,11 +318,11 @@ function heuristicScore(
     isBuyer,
     intentScore: score,
     extractedProduct: matchedKeyword,
-    extractedCategory: null,
+    extractedCategory: isDev ? "software_services" : null,
     extractedCity,
     budgetPkr,
     intentReason: isBuyer
-      ? `Detected buyer-intent phrasing${cityNote}${budgetPkr ? ` with PKR ${budgetPkr.toLocaleString()} budget` : ""}.`
+      ? `Detected ${isDev ? "software/web/app client" : "buyer"}-intent phrasing${cityNote}${budgetPkr ? ` with PKR ${budgetPkr.toLocaleString()} budget` : ""}.`
       : "No clear buyer-intent request detected.",
     suggestedReply,
   };
@@ -241,7 +344,7 @@ export async function scoreBuyerIntent(
   if (clearSeller) return heuristic;
 
   const baseUrl =
-    process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1";
+    process.env.OPENAI_BASE_URL?.trim() || "http://127.0.0.1:3425/v1";
   const model = process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
 
   try {
@@ -259,7 +362,7 @@ export async function scoreBuyerIntent(
           {
             role: "system",
             content:
-              "You classify Pakistani B2C social posts (English, Roman Urdu and Urdu script) for genuine buyer intent. A buyer is someone asking where to buy, asking for price/recommendation, or wanting a product. Reject sellers, shops, promotions and news. Prefer higher scores for explicit budget, city, urgency and a purchase-ready tone. If the brandProfile is given, write suggestedReply in its tone, mention COD and a realistic delivery time for the buyer's city, under 60 words, no marketing fluff. Return strict JSON with keys: isBuyer (boolean), intentScore (0-100 integer), extractedProduct (string|null), extractedCategory (string|null), extractedCity (string|null), budgetPkr (integer|null), intentReason (string), suggestedReply (string).",
+              "You classify Pakistani social posts (English, Roman Urdu and Urdu script) for genuine buyer intent. Two lead types count: (1) people wanting to buy a physical product (set extractedCategory to null or the product category), and (2) people wanting to HIRE a developer / software house for a website, web app, mobile app, Shopify/WooCommerce store or custom software (set extractedCategory to \"software_services\"). A buyer is someone asking where to buy, asking for price/recommendation, or wanting a product or service. Reject sellers, shops, promotions, news, and freelancers advertising their own services. Prefer higher scores for explicit budget, city, urgency and a purchase-ready tone. If the brandProfile is given, write suggestedReply in its tone, mention COD and a realistic delivery time for the buyer's city, under 60 words, no marketing fluff. Return strict JSON with keys: isBuyer (boolean), intentScore (0-100 integer), extractedProduct (string|null), extractedCategory (string|null), extractedCity (string|null), budgetPkr (integer|null), intentReason (string), suggestedReply (string).",
           },
           {
             role: "user",

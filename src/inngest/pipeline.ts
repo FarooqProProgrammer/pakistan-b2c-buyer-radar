@@ -13,7 +13,11 @@ import {
 } from "@/db/schema";
 import { getConnector } from "@/connectors/registry";
 import type { SourceName } from "@/connectors/types";
-import { matchesCityFilter, scoreBuyerIntent } from "@/ai/intent-scorer";
+import {
+  extractContactInfo,
+  matchesCityFilter,
+  scoreBuyerIntent,
+} from "@/ai/intent-scorer";
 import { dispatchDigestAlert, dispatchLeadAlerts } from "@/alerts/dispatcher";
 import { isTooOld } from "@/lib/freshness";
 import { mapLimit, parseDepth } from "@/lib/scrape-depth";
@@ -317,6 +321,28 @@ export async function runSignalScore(
     return { leadId: null };
   }
 
+  const contact = extractContactInfo(
+    `${signal.title}\n${signal.body}\n${signal.url}\n${signal.authorHandle}`
+  );
+
+  const genericAuthors = new Set([
+    "unknown",
+    "public-web",
+    "daraz-buyer",
+    "olx-pk",
+    "fb-public",
+    "fb-group",
+    "ig-public",
+    "x-public",
+    "youtube-user",
+  ]);
+  const authorFallback =
+    signal.authorHandle && !genericAuthors.has(signal.authorHandle.toLowerCase())
+      ? signal.authorHandle.startsWith("@")
+        ? signal.authorHandle
+        : signal.authorHandle
+      : null;
+
   const inserted = db
     .insert(leads)
     .values({
@@ -329,8 +355,12 @@ export async function runSignalScore(
       budgetPkr: scored.budgetPkr,
       intentReason: scored.intentReason,
       suggestedReply: scored.suggestedReply,
+      contactPhone:
+        contact.contactPhone ??
+        extractContactPhone(`${signal.title}\n${signal.body}`),
+      contactEmail: contact.contactEmail,
+      contactHandle: contact.contactHandle ?? authorFallback,
       clusterKey,
-      contactPhone: extractContactPhone(`${signal.title}\n${signal.body}`),
       duplicateCount: 1,
       status: "new",
     })

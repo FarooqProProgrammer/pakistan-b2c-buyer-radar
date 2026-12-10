@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Nav } from "@/components/Nav";
+import { PageHeader } from "@/components/PageHeader";
 import {
   Card,
   CardContent,
@@ -113,62 +114,60 @@ export default function AnalyticsPage() {
   return (
     <Nav>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
-            <p className="text-sm text-muted-foreground">
-              Market demand, city distribution, and source performance across
-              Pakistan
+        <PageHeader
+          title="Analytics"
+          description="Market demand, city distribution, and source performance across Pakistan"
+          actions={
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={loadAnalytics}
+              disabled={loading}
+              className="active:scale-[0.98]"
+            >
+              <RefreshCw className="mr-1.5 size-3.5" />
+              Refresh
+            </Button>
+          }
+        />
+
+        <div className="grid grid-cols-2 divide-y divide-border/80 overflow-hidden rounded-xl border border-border/80 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+          <div className="px-5 py-4">
+            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
+              Raw Signals Scraped
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              {summary.totalSignals}
             </p>
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={loadAnalytics}
-            disabled={loading}
-          >
-            <RefreshCw className="mr-1.5 size-3.5" />
-            Refresh
-          </Button>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Raw Signals Scraped</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">
-                {summary.totalSignals}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Qualified Leads</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">
-                {summary.totalLeads}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Win rate (won / closed)</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">
-                {summary.winRatePct}%
-              </CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Closed revenue</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">
-                PKR {summary.revenuePkr.toLocaleString()}
-              </CardTitle>
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {summary.totalBudgetPkr.toLocaleString()} detected buyer budget ·
-                avg first reply {responseLabel}
-              </p>
-            </CardHeader>
-          </Card>
+          <div className="px-5 py-4">
+            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
+              Qualified Leads
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-primary">
+              {summary.totalLeads}
+            </p>
+          </div>
+          <div className="px-5 py-4">
+            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
+              Win rate (won / closed)
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              {summary.winRatePct}%
+            </p>
+          </div>
+          <div className="px-5 py-4">
+            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
+              Closed revenue
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              PKR {summary.revenuePkr.toLocaleString()}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+              {summary.totalBudgetPkr.toLocaleString()} detected buyer budget ·
+              avg first reply {responseLabel}
+            </p>
+          </div>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2">

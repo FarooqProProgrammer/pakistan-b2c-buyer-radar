@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
+  extractContactInfo,
   humanizeReply,
   matchesCityFilter,
   scoreBuyerIntent,
@@ -149,6 +150,64 @@ describe("bilingual buyer intent scorer", () => {
     );
     expect(qSeller.isBuyer).toBe(false);
     expect(romanSeller.isBuyer).toBe(false);
+  });
+
+  it("detects software/web/app client leads in English and Roman Urdu", async () => {
+    const en = await scoreBuyerIntent(
+      {
+        source: "reddit",
+        title: "Looking for a Flutter developer for our startup app?",
+        body: "Budget around 150k, Lahore based preferred",
+      },
+      ["flutter developer"]
+    );
+    const ur = await scoreBuyerIntent(
+      {
+        source: "facebook_public",
+        title: "Mujhe apni website banwani hai, koi acha developer batao",
+        body: "Ecommerce store, Karachi",
+      },
+      ["website banwani"]
+    );
+    expect(en.isBuyer).toBe(true);
+    expect(en.extractedCategory).toBe("software_services");
+    expect(ur.isBuyer).toBe(true);
+    expect(ur.extractedCategory).toBe("software_services");
+  });
+
+  it("rejects freelancers advertising web/app services", async () => {
+    const res = await scoreBuyerIntent(
+      {
+        source: "facebook_public",
+        title: "We offer web development services, hire us for your website!",
+        body: "Check our portfolio. DM for web projects",
+      },
+      ["website developer"]
+    );
+    expect(res.isBuyer).toBe(false);
+  });
+
+  it("extractContactInfo extracts Pakistani phone/WhatsApp, email, and @handle", () => {
+    const res = extractContactInfo(
+      "Need smartwatch in Lahore, WhatsApp 0300-1234567 or email buyer.pk@gmail.com @ali_pk"
+    );
+    expect(res).toEqual({
+      contactPhone: "+923001234567",
+      contactEmail: "buyer.pk@gmail.com",
+      contactHandle: "@ali_pk",
+    });
+
+    const wa = extractContactInfo("Ping me at wa.me/923211112233");
+    expect(wa.contactPhone).toBe("+923211112233");
+    expect(wa.contactEmail).toBeNull();
+
+    const api = extractContactInfo(
+      "https://api.whatsapp.com/send?phone=923001112233&text=hi"
+    );
+    expect(api.contactPhone).toBe("+923001112233");
+
+    const ig = extractContactInfo("DM me https://instagram.com/pak.buyer");
+    expect(ig.contactHandle).toBe("@pak.buyer");
   });
 });
 

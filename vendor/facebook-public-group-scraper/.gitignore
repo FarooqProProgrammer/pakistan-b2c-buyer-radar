@@ -1,0 +1,12 @@
+node_modules/
+/output/
+/artifacts/
+/.env
+/.env.local
+/.env.development
+/cookies.json
+/fb-group-network.txt
+/proxy/*
+npm-debug.log*
+!src/output/
+!src/output/**

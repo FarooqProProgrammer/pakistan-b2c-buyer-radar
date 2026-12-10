@@ -91,4 +91,55 @@ describe("reddit connector", () => {
     expect(queries.join(" ").toLowerCase()).toContain("chahiye");
     expect(queries.join(" ").toLowerCase()).toContain("kahan se");
   });
+
+  it("uses oauth.reddit.com when REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET are set", async () => {
+    const prevId = process.env.REDDIT_CLIENT_ID;
+    const prevSecret = process.env.REDDIT_CLIENT_SECRET;
+    process.env.REDDIT_CLIENT_ID = "test-id";
+    process.env.REDDIT_CLIENT_SECRET = "test-secret";
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes("access_token")) {
+        return {
+          ok: true,
+          json: async () => ({ access_token: "oauth-token-123" }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          data: {
+            children: [
+              {
+                data: {
+                  id: "oauth1",
+                  name: "t3_oauth1",
+                  permalink: "/r/pakistan/comments/oauth1/smartwatch/",
+                  author: "ali_buyer",
+                  title: "Need smartwatch in Lahore",
+                  selftext: "Budget 5k",
+                  created_utc: 1700000200,
+                },
+              },
+            ],
+          },
+        }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const res = await redditConnector.fetchSignals({
+        keywords: ["smartwatch"],
+        cities: ["Lahore"],
+      });
+      expect(res.status).toBe("success");
+      expect(res.signals).toHaveLength(1);
+      expect(fetchMock.mock.calls[0][0]).toContain("access_token");
+      expect(fetchMock.mock.calls[1][0]).toContain("https://oauth.reddit.com/");
+    } finally {
+      process.env.REDDIT_CLIENT_ID = prevId;
+      process.env.REDDIT_CLIENT_SECRET = prevSecret;
+    }
+  });
 });

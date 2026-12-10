@@ -92,6 +92,73 @@ const ECOMMERCE_WATCHLISTS = [
     sources: ["reddit", "public_web", "facebook_public", "olx_pk"],
     minIntentScore: 60,
   },
+  // Dropshipping: small, high-margin, COD-friendly gadgets. Edit to match your catalogue.
+  {
+    name: "Dropshipping Gadgets PK",
+    keywords: [
+      "smart watch",
+      "led strip lights",
+      "mini projector",
+      "neck massager",
+      "portable blender",
+      "car vacuum cleaner",
+      "ring light",
+      "trimmer",
+      "bluetooth speaker",
+      "phone holder",
+    ],
+    cities: [],
+    sources: ["facebook_public", "instagram_public", "olx_pk", "daraz_pk", "public_web", "x_public"],
+    minIntentScore: 55,
+  },
+  // Software clients: people who want to HIRE a developer / software house.
+  {
+    name: "Website & Ecommerce Clients PK",
+    keywords: [
+      "website developer",
+      "web developer",
+      "website banwani",
+      "ecommerce website",
+      "shopify store",
+      "woocommerce",
+      "wordpress developer",
+      "landing page",
+    ],
+    cities: [],
+    sources: ["linkedin_public", "upwork_public", "reddit", "facebook_public", "x_public", "public_web", "olx_pk"],
+    minIntentScore: 60,
+  },
+  {
+    name: "Mobile App Clients PK",
+    keywords: [
+      "app developer",
+      "mobile app developer",
+      "android app",
+      "ios app",
+      "flutter developer",
+      "react native",
+      "app banwani",
+    ],
+    cities: [],
+    sources: ["linkedin_public", "upwork_public", "reddit", "facebook_public", "x_public", "public_web", "olx_pk"],
+    minIntentScore: 60,
+  },
+  {
+    name: "Custom Software & Startups PK",
+    keywords: [
+      "software house",
+      "software developer chahiye",
+      "custom software",
+      "erp",
+      "crm",
+      "pos system",
+      "mvp developer",
+      "ai chatbot",
+    ],
+    cities: [],
+    sources: ["linkedin_public", "upwork_public", "reddit", "facebook_public", "x_public", "public_web"],
+    minIntentScore: 60,
+  },
 ];
 
 const DEMO_SIGNALS = [

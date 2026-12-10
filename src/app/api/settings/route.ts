@@ -3,6 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { alertConfigs, jobRuns, leads, rawSignals } from "@/db/schema";
 import { listConnectorStatuses } from "@/connectors/registry";
+import { getPaidSearchStatus } from "@/connectors/paid-search";
 
 export async function GET() {
   const db = getDb();
@@ -47,6 +48,7 @@ export async function GET() {
 
   return NextResponse.json({
     connectors,
+    paidSearch: getPaidSearchStatus(),
     jobRuns: recentRuns,
     alertConfigs: alerts,
     inngestMode: process.env.INNGEST_EVENT_KEY?.trim()

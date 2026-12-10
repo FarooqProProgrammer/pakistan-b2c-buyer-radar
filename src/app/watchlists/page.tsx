@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Play, Plus, RefreshCw, Rocket, Trash2 } from "lucide-react";
 import { Nav } from "@/components/Nav";
+import { PageHeader } from "@/components/PageHeader";
 import {
   Card,
   CardContent,
@@ -62,15 +63,22 @@ const SOURCE_OPTIONS = [
   { id: "public_web", label: "Open-Source Web Scraper (DuckDuckGo PK)" },
   { id: "pakwheels", label: "PakWheels Forums (Open-Source)" },
   { id: "facebook_public", label: "Facebook Public Posts & Groups (Free)" },
+  { id: "facebook_groups", label: "Facebook Public Groups (Ridy Playwright)" },
   { id: "instagram_public", label: "Instagram Public Posts & Reels (Free)" },
   { id: "x_public", label: "X / Twitter Public PK Posts (Free)" },
+  { id: "linkedin_public", label: "LinkedIn Public Posts (Free, software clients)" },
+  { id: "upwork_public", label: "Upwork Public Job Posts (Free, software clients)" },
   { id: "olx_pk", label: "OLX Pakistan Wanted Posts (Free)" },
   { id: "zameen_pk", label: "Zameen.com Wanted / Forum Posts (Free)" },
-  { id: "daraz_pk", label: "Daraz Q&A and Reviews (Free)" },
-  { id: "telegram_public", label: "Telegram Public Channels (Free)" },
+    { id: "telegram_public", label: "Telegram Public Channels (Free)" },
   { id: "forums_pk", label: "Quora & Urdu Forums (Free)" },
+  { id: "daraz_pk", label: "Daraz.pk Q&A & Reviews (Free)" },
   { id: "serpapi", label: "SerpAPI (Google Indexed Posts)" },
-  { id: "youtube", label: "YouTube PK Comments" },
+  { id: "youtube", label: "YouTube PK Comments (API key)" },
+  {
+    id: "youtube_scrape",
+    label: "YouTube Comments (ytscrape · software + ecommerce)",
+  },
 ] as const;
 
 function parseList(raw: string): string[] {
@@ -270,46 +278,51 @@ export default function WatchlistsPage() {
   return (
     <Nav>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Watchlists</h1>
-            <p className="text-sm text-muted-foreground">
-              Define product keywords, Pakistani cities, and open-source/API
-              sources to monitor
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Badge
-              variant={inngestMode === "inngest" ? "default" : "secondary"}
-            >
-              {inngestMode === "inngest"
-                ? "Inngest Worker Connected"
-                : "Inline Mode"}
-            </Badge>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => handleSweep()}
-              disabled={sweeping}
-            >
-              <Play className="mr-1.5 size-3.5" />
-              Scrape all now
-            </Button>
-            <Button size="sm" onClick={() => handleSweep("max")} disabled={sweeping}>
-              <Rocket className="mr-1.5 size-3.5" />
-              Max sweep
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={loadWatchlists}
-              disabled={syncing}
-            >
-              <RefreshCw className="mr-1.5 size-3.5" />
-              {syncing ? "Syncing..." : "Sync Status"}
-            </Button>
-          </div>
-        </div>
+        <PageHeader
+          title="Watchlists"
+          description="Define product keywords, Pakistani cities, and open-source or API sources to monitor"
+          actions={
+            <>
+              <Badge
+                variant={inngestMode === "inngest" ? "default" : "secondary"}
+                className="font-mono text-[11px]"
+              >
+                {inngestMode === "inngest"
+                  ? "Inngest Worker Live"
+                  : "Inline Mode"}
+              </Badge>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => handleSweep()}
+                disabled={sweeping}
+                className="active:scale-[0.98]"
+              >
+                <Play className="mr-1.5 size-3.5" />
+                Scrape all now
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => handleSweep("max")}
+                disabled={sweeping}
+                className="active:scale-[0.98]"
+              >
+                <Rocket className="mr-1.5 size-3.5" />
+                Max sweep
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={loadWatchlists}
+                disabled={syncing}
+                className="active:scale-[0.98]"
+              >
+                <RefreshCw className="mr-1.5 size-3.5" />
+                {syncing ? "Syncing..." : "Sync Status"}
+              </Button>
+            </>
+          }
+        />
 
         {pollMessage && (
           <Card>

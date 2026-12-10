@@ -9,3 +9,18 @@ data/
 *.db-wal
 next-env.d.ts
 tsconfig.tsbuildinfo
+
+# Vendored Ridy Facebook scraper runtime artifacts
+vendor/facebook-public-group-scraper/node_modules/
+vendor/facebook-public-group-scraper/output/
+vendor/facebook-public-group-scraper/.env
+
+vendor/ytscrape/.venv/
+vendor/ytscrape/**/__pycache__/
+vendor/ytscrape/**/*.pyc
+vendor/ytscrape/.pytest_cache/
+
+vendor/tokscrape/.venv/
+vendor/tokscrape/**/__pycache__/
+vendor/tokscrape/**/*.pyc
+vendor/tokscrape/.pytest_cache/

@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { SOURCE_LABELS } from "@/lib/sources";
 import {
   BellRing,
   Check,
   Copy,
   ExternalLink,
+  Mail,
   MapPin,
   MessageCircle,
   Phone,
@@ -75,6 +78,7 @@ export interface LeadItem {
   watchlistName: string;
   intentScore: number;
   extractedProduct: string | null;
+  extractedCategory?: string | null;
   extractedCity: string | null;
   budgetPkr: number | null;
   intentReason: string;
@@ -90,6 +94,8 @@ export interface LeadItem {
   ageMinutes?: number | null;
   freshness?: FreshnessTier;
   hotScore?: number;
+  contactEmail?: string | null;
+  contactHandle?: string | null;
   status: string;
   createdAt: string;
   source: string;
@@ -178,6 +184,11 @@ export function LeadCard({
     }
   }
 
+  async function copyText(value: string) {
+    if (!value) return;
+    await navigator.clipboard.writeText(value);
+  }
+
   async function handleCopy() {
     if (!draftReply.trim()) return;
     await navigator.clipboard.writeText(draftReply);
@@ -209,7 +220,7 @@ export function LeadCard({
   return (
     <Card
       className={cn(
-        "border-l-4 transition-shadow hover:shadow-md",
+        "rounded-xl border-l-4 border-border/80 transition-all duration-200 hover:border-primary/35 hover:shadow-[0_14px_32px_-16px_rgba(15,23,42,0.1)]",
         ACCENT[lead.freshness ?? "cool"]
       )}
     >
@@ -297,6 +308,84 @@ export function LeadCard({
             {lead.body}
           </p>
         )}
+
+        <div className="space-y-2 rounded-md border bg-muted/30 p-2.5">
+          <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+            Saved contact &amp; source
+          </p>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <a
+              href={lead.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex max-w-full items-center gap-1 rounded-md border bg-background px-2 py-1 font-medium hover:bg-muted"
+              title={lead.url}
+            >
+              <ExternalLink className="size-3 shrink-0 text-primary" />
+              <span className="truncate">{lead.url}</span>
+            </a>
+            <Button
+              size="xs"
+              variant="outline"
+              className="h-7 text-[10px]"
+              onClick={() => copyText(lead.url)}
+            >
+              <Copy className="size-3" />
+              Copy link
+            </Button>
+            {lead.contactPhone ? (
+              <>
+                <a
+                  href={`tel:${lead.contactPhone}`}
+                  className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 font-medium hover:bg-muted"
+                >
+                  <Phone className="size-3 text-emerald-600" />
+                  {lead.contactPhone}
+                </a>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="h-7 text-[10px]"
+                  onClick={() => copyText(lead.contactPhone || "")}
+                >
+                  Copy phone
+                </Button>
+              </>
+            ) : (
+              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                No phone found
+              </Badge>
+            )}
+            {lead.contactEmail ? (
+              <>
+                <a
+                  href={`mailto:${lead.contactEmail}`}
+                  className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 font-medium hover:bg-muted"
+                >
+                  <Mail className="size-3 text-blue-600" />
+                  {lead.contactEmail}
+                </a>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="h-7 text-[10px]"
+                  onClick={() => copyText(lead.contactEmail || "")}
+                >
+                  Copy email
+                </Button>
+              </>
+            ) : (
+              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                No email found
+              </Badge>
+            )}
+            {lead.contactHandle ? (
+              <Badge variant="secondary" className="text-[11px]">
+                {lead.contactHandle}
+              </Badge>
+            ) : null}
+          </div>
+        </div>
 
         {lead.intentReason && (
           <div className="flex items-start gap-2 rounded-md border bg-muted/40 p-2.5 text-xs text-muted-foreground">
@@ -519,6 +608,13 @@ export function LeadCard({
             onClick={() => handleStatus("dismissed")}
           >
             Dismiss
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            render={<Link href={`/leads/${lead.id}`} />}
+          >
+            Lead Details
           </Button>
         </div>
       </CardFooter>

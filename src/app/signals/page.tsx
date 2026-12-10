@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, RefreshCw, Search } from "lucide-react";
 import { Nav } from "@/components/Nav";
+import { PageHeader } from "@/components/PageHeader";
 import { SOURCE_OPTIONS } from "@/lib/sources";
 import {
   Card,
@@ -79,26 +80,22 @@ export default function SignalsPage() {
   return (
     <Nav>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              Signals Explorer
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Inspect every raw post scraped across Pakistan sources before and
-              after AI intent filtering
-            </p>
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={loadSignals}
-            disabled={loading}
-          >
-            <RefreshCw className="mr-1.5 size-3.5" />
-            Refresh
-          </Button>
-        </div>
+        <PageHeader
+          title="Signals Explorer"
+          description="Inspect every raw post scraped across Pakistan sources before and after AI intent filtering"
+          actions={
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={loadSignals}
+              disabled={loading}
+              className="active:scale-[0.98]"
+            >
+              <RefreshCw className="mr-1.5 size-3.5" />
+              Refresh
+            </Button>
+          }
+        />
 
         <Card>
           <CardContent className="flex flex-wrap items-center gap-3 pt-6">
@@ -122,7 +119,7 @@ export default function SignalsPage() {
                 <SelectItem value="all">All sources</SelectItem>
                 {SOURCE_OPTIONS.map((o) => (
                   <SelectItem key={o.id} value={o.id}>
-                    {o.label}
+                    {o.shortLabel}
                   </SelectItem>
                 ))}
               </SelectContent>

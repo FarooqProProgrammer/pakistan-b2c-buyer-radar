@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Buyer Radar</title><rect width="256" height="256" rx="57.6" fill="#0d7a5f"/><g transform="translate(36.48 35.77) scale(0.715)" fill="#ffffff">
+  
+  <path
+    fill="#ffffff"
+    fill-rule="evenodd"
+    d="M128 18 C72 18 32 58 32 112 C32 164 96 218 128 240 C160 218 224 164 224 112 C224 92 218 74 208 60 L174 94 C178 100 180 106 180 112 C180 140 156 164 128 164 C100 164 76 140 76 112 C76 84 100 60 128 60 C134 60 140 62 146 65 L180 31 C164 22 146 18 128 18 Z M128 86 A26 26 0 1 0 128 138 A26 26 0 1 0 128 86 Z"
+  />
+  <path
+    fill="#ffffff"
+    d="M186 28 L224 28 L224 66 L202 66 L202 50 L186 50 Z"
+  />
+</g></svg>

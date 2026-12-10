@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Plus, Store, Trash2 } from "lucide-react";
 import { Nav } from "@/components/Nav";
+import { PageHeader } from "@/components/PageHeader";
 import {
   Card,
   CardContent,
@@ -102,15 +103,10 @@ export default function StoresPage() {
   return (
     <Nav>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Store Blueprints
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Configure your brand persona, COD terms, and objection handlers for
-            personalized AI reply drafting
-          </p>
-        </div>
+        <PageHeader
+          title="Store Blueprints"
+          description="Configure your brand persona, COD terms, and objection handlers for personalized AI reply drafting"
+        />
 
         <div className="grid gap-6 lg:grid-cols-5">
           <Card className="lg:col-span-2">

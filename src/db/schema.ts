@@ -69,6 +69,8 @@ export const leads = sqliteTable(
     assignedTo: text("assigned_to"),
     assignedAt: text("assigned_at"),
     contactPhone: text("contact_phone"),
+    contactEmail: text("contact_email"),
+    contactHandle: text("contact_handle"),
     contactedAt: text("contacted_at"),
     closedAt: text("closed_at"),
     dealValuePkr: integer("deal_value_pkr"),
@@ -190,6 +192,73 @@ export const competitorMonitors = sqliteTable("competitor_monitors", {
     .$defaultFn(() => new Date().toISOString()),
 });
 
+export const campaigns = sqliteTable("campaigns", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  offerSummary: text("offer_summary").notNull(),
+  targetAudience: text("target_audience").notNull().default(""),
+  dailyLimit: integer("daily_limit").notNull().default(20),
+  status: text("status").notNull().default("active"), // active | paused
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export const prospects = sqliteTable("prospects", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  campaignId: integer("campaign_id")
+    .notNull()
+    .references(() => campaigns.id, { onDelete: "cascade" }),
+  companyName: text("company_name").notNull(),
+  websiteUrl: text("website_url").notNull().default(""),
+  websiteSummary: text("website_summary").notNull().default(""),
+  decisionMakerName: text("decision_maker_name").notNull().default(""),
+  decisionMakerRole: text("decision_maker_role").notNull().default(""),
+  email: text("email").notNull().default(""),
+  emailStatus: text("email_status").notNull().default("unverified"), // unverified | valid | risky | invalid
+  pickedReason: text("picked_reason").notNull().default(""),
+  source: text("source").notNull().default("manual"),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export const outboxMessages = sqliteTable("outbox_messages", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  campaignId: integer("campaign_id")
+    .notNull()
+    .references(() => campaigns.id, { onDelete: "cascade" }),
+  prospectId: integer("prospect_id")
+    .notNull()
+    .references(() => prospects.id, { onDelete: "cascade" }),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  status: text("status").notNull().default("pending_approval"), // pending_approval | approved | sent | skipped | failed
+  sentAt: text("sent_at"),
+  errorMessage: text("error_message"),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export const outreachReplies = sqliteTable("outreach_replies", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  outboxMessageId: integer("outbox_message_id").references(
+    () => outboxMessages.id,
+    { onDelete: "set null" }
+  ),
+  prospectId: integer("prospect_id")
+    .notNull()
+    .references(() => prospects.id, { onDelete: "cascade" }),
+  fromEmail: text("from_email").notNull(),
+  body: text("body").notNull(),
+  classification: text("classification").notNull().default("other"), // interested | question | not_now | unsubscribe | other
+  suggestedFollowup: text("suggested_followup").notNull().default(""),
+  receivedAt: text("received_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
 export const suppliers = sqliteTable("suppliers", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
@@ -269,3 +338,11 @@ export type SuppressionRule = typeof suppressionRules.$inferSelect;
 export type NewSuppressionRule = typeof suppressionRules.$inferInsert;
 export type CompetitorMonitor = typeof competitorMonitors.$inferSelect;
 export type NewCompetitorMonitor = typeof competitorMonitors.$inferInsert;
+export type Campaign = typeof campaigns.$inferSelect;
+export type NewCampaign = typeof campaigns.$inferInsert;
+export type Prospect = typeof prospects.$inferSelect;
+export type NewProspect = typeof prospects.$inferInsert;
+export type OutboxMessage = typeof outboxMessages.$inferSelect;
+export type NewOutboxMessage = typeof outboxMessages.$inferInsert;
+export type OutreachReply = typeof outreachReplies.$inferSelect;
+export type NewOutreachReply = typeof outreachReplies.$inferInsert;

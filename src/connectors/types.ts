@@ -3,15 +3,22 @@ export type SourceName =
   | "public_web"
   | "pakwheels"
   | "facebook_public"
+  | "facebook_groups"
   | "instagram_public"
   | "x_public"
   | "olx_pk"
   | "zameen_pk"
-  | "daraz_pk"
   | "telegram_public"
   | "forums_pk"
+  | "daraz_pk"
+  | "linkedin_public"
+  | "linkedin_scrape"
+  | "upwork_public"
   | "serpapi"
-  | "youtube";
+  | "youtube"
+  | "youtube_scrape"
+  | "tiktok_scrape"
+  | "zernio";
 
 export interface RawSignalInput {
   source: SourceName;
