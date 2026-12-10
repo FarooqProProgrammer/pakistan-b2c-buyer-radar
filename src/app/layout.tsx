@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import { ClerkProvider } from "@clerk/nextjs";
+import { isClerkConfigured } from "@/lib/auth-config";
 import { Geist, JetBrains_Mono } from "next/font/google";
+import { AuthEnabledProvider } from "@/components/AuthFlag";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
@@ -27,7 +30,7 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  return (
+  const app = (
     <html
       lang="en"
       className={`${geistSans.variable} ${jetbrainsMono.variable}`}
@@ -42,8 +45,12 @@ export default function RootLayout({
         )}
       </head>
       <body className="min-h-[100dvh] bg-background font-sans text-foreground antialiased">
-        <TooltipProvider>{children}</TooltipProvider>
+        <AuthEnabledProvider enabled={isClerkConfigured()}>
+          <TooltipProvider>{children}</TooltipProvider>
+        </AuthEnabledProvider>
       </body>
     </html>
   );
+
+  return isClerkConfigured() ? <ClerkProvider>{app}</ClerkProvider> : app;
 }

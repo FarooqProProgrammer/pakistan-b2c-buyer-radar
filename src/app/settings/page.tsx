@@ -7,6 +7,7 @@ import { SOURCE_LABELS } from "@/lib/sources";
 import { Nav } from "@/components/Nav";
 import { HealthDot, type SourceHealthItem } from "@/components/lead-ui";
 import { PageHeader } from "@/components/PageHeader";
+import { DriveCard } from "@/components/DriveCard";
 import {
   Card,
   CardContent,
@@ -241,6 +242,8 @@ export default function SettingsPage() {
             </Badge>
           }
         />
+
+        <DriveCard />
 
         {/* Connectors Grid (Mobbin Rox / LangChain Integrations style) */}
         <section className="space-y-3">

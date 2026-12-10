@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AgentDrawer } from "@/components/AgentDrawer";
+import { UserMenu } from "@/components/UserMenu";
 import { Separator } from "@/components/ui/separator";
 import {
   Sidebar,
@@ -204,6 +205,7 @@ export function Nav({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-2">
             <AgentDrawer />
+            <UserMenu />
             <Button
               size="sm"
               variant="outline"

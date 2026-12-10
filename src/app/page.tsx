@@ -1,5 +1,6 @@
 "use client";
 
+import { SaveToDriveButton } from "@/components/SaveToDriveButton";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -565,6 +566,7 @@ export default function LeadFeedPage() {
               <Download className="mr-1.5 size-3.5" />
               Export CSV
             </Button>
+            <SaveToDriveButton />
             <Button
               variant="outline"
               size="sm"
