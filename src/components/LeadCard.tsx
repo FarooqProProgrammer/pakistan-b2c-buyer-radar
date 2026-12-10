@@ -41,6 +41,7 @@ export interface LeadItem {
   watchlistName: string;
   intentScore: number;
   extractedProduct: string | null;
+  extractedCategory?: string | null;
   extractedCity: string | null;
   budgetPkr: number | null;
   intentReason: string;
@@ -90,10 +91,19 @@ export function LeadCard({
 
   async function handleWhatsAppHandoff() {
     const text = encodeURIComponent(draftReply || lead.title);
-    window.open(`https://wa.me/?text=${text}`, "_blank", "noopener,noreferrer");
+    const digits = (lead.contactPhone || "").replace(/\D/g, "");
+    const waTarget = digits
+      ? `https://wa.me/${digits}?text=${text}`
+      : `https://wa.me/?text=${text}`;
+    window.open(waTarget, "_blank", "noopener,noreferrer");
     if (onHandoff) {
       await onHandoff(lead.id);
     }
+  }
+
+  async function copyText(value: string) {
+    if (!value) return;
+    await navigator.clipboard.writeText(value);
   }
 
   async function handleCopy() {
@@ -194,33 +204,83 @@ export function LeadCard({
           </p>
         )}
 
-        {(lead.contactPhone || lead.contactEmail || lead.contactHandle) && (
+        <div className="space-y-2 rounded-md border bg-muted/30 p-2.5">
+          <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+            Saved contact &amp; source
+          </p>
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            {lead.contactPhone && (
-              <a
-                href={`tel:${lead.contactPhone}`}
-                className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 font-medium hover:bg-muted"
-              >
-                <Phone className="size-3 text-emerald-600" />
-                {lead.contactPhone}
-              </a>
-            )}
-            {lead.contactEmail && (
-              <a
-                href={`mailto:${lead.contactEmail}`}
-                className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 font-medium hover:bg-muted"
-              >
-                <Mail className="size-3 text-blue-600" />
-                {lead.contactEmail}
-              </a>
-            )}
-            {lead.contactHandle && (
-              <Badge variant="outline" className="text-[11px]">
-                {lead.contactHandle}
+            <a
+              href={lead.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex max-w-full items-center gap-1 rounded-md border bg-background px-2 py-1 font-medium hover:bg-muted"
+              title={lead.url}
+            >
+              <ExternalLink className="size-3 shrink-0 text-primary" />
+              <span className="truncate">{lead.url}</span>
+            </a>
+            <Button
+              size="xs"
+              variant="outline"
+              className="h-7 text-[10px]"
+              onClick={() => copyText(lead.url)}
+            >
+              <Copy className="size-3" />
+              Copy link
+            </Button>
+            {lead.contactPhone ? (
+              <>
+                <a
+                  href={`tel:${lead.contactPhone}`}
+                  className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 font-medium hover:bg-muted"
+                >
+                  <Phone className="size-3 text-emerald-600" />
+                  {lead.contactPhone}
+                </a>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="h-7 text-[10px]"
+                  onClick={() => copyText(lead.contactPhone || "")}
+                >
+                  Copy phone
+                </Button>
+              </>
+            ) : (
+              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                No phone found
               </Badge>
             )}
+            {lead.contactEmail ? (
+              <>
+                <a
+                  href={`mailto:${lead.contactEmail}`}
+                  className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 font-medium hover:bg-muted"
+                >
+                  <Mail className="size-3 text-blue-600" />
+                  {lead.contactEmail}
+                </a>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="h-7 text-[10px]"
+                  onClick={() => copyText(lead.contactEmail || "")}
+                >
+                  Copy email
+                </Button>
+              </>
+            ) : (
+              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                No email found
+              </Badge>
+            )}
+            {lead.contactHandle ? (
+              <Badge variant="secondary" className="text-[11px]">
+                {lead.contactHandle}
+              </Badge>
+            ) : null}
           </div>
-        )}
+        </div>
 
         {lead.intentReason && (
           <div className="flex items-start gap-2 rounded-md border bg-muted/40 p-2.5 text-xs text-muted-foreground">

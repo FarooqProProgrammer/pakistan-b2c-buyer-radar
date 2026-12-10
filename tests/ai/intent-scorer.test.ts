@@ -200,5 +200,13 @@ describe("bilingual buyer intent scorer", () => {
     const wa = extractContactInfo("Ping me at wa.me/923211112233");
     expect(wa.contactPhone).toBe("+923211112233");
     expect(wa.contactEmail).toBeNull();
+
+    const api = extractContactInfo(
+      "https://api.whatsapp.com/send?phone=923001112233&text=hi"
+    );
+    expect(api.contactPhone).toBe("+923001112233");
+
+    const ig = extractContactInfo("DM me https://instagram.com/pak.buyer");
+    expect(ig.contactHandle).toBe("@pak.buyer");
   });
 });

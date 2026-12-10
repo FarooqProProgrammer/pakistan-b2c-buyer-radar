@@ -11,7 +11,13 @@
     "test:watch": "vitest",
     "inngest:dev": "inngest-cli dev -u http://localhost:3000/api/inngest",
     "fb-scraper:install": "npm install --prefix vendor/facebook-public-group-scraper && npx --prefix vendor/facebook-public-group-scraper playwright install chromium",
-    "fb-scraper:run": "npm run start:no-proxy --prefix vendor/facebook-public-group-scraper"
+    "fb-scraper:run": "npm run start:no-proxy --prefix vendor/facebook-public-group-scraper",
+    "yt-scraper:install": "py -3 -m pip install -e vendor/ytscrape",
+    "yt-scraper:test": "py -3 vendor/ytscrape/radar_bridge.py --keywords laptop --cities Lahore --niches ecommerce software --max-videos 1 --max-comments 5 --max-queries 1",
+    "li-scraper:install": "py -3 -m pip install -e vendor/linkedin-scraper && py -3 -m playwright install chromium",
+    "li-scraper:test": "py -3 vendor/linkedin-scraper/radar_bridge.py --mode jobs --keywords \"software developer\" --location \"Pakistan\" --limit 5",
+    "find-leads": "tsx --tsconfig tsconfig.json src/modules/social-lead-finder/cli.ts",
+    "find-leads:loop": "tsx --tsconfig tsconfig.json src/modules/social-lead-finder/cli.ts --loop --interval 30"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -50,6 +56,7 @@
     "drizzle-kit": "^0.30.6",
     "inngest-cli": "^1.53.0",
     "tailwindcss": "^4.0.15",
+    "tsx": "^4.23.15",
     "typescript": "^5.8.2",
     "vitest": "^3.0.9"
   }

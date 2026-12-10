@@ -43,6 +43,22 @@ export async function PATCH(
       updates.assignedAt = body.assignedTo ? new Date().toISOString() : null;
     }
 
+    if (body.contactPhone === null || typeof body.contactPhone === "string") {
+      updates.contactPhone = body.contactPhone
+        ? String(body.contactPhone).trim()
+        : null;
+    }
+    if (body.contactEmail === null || typeof body.contactEmail === "string") {
+      updates.contactEmail = body.contactEmail
+        ? String(body.contactEmail).trim().toLowerCase()
+        : null;
+    }
+    if (body.contactHandle === null || typeof body.contactHandle === "string") {
+      updates.contactHandle = body.contactHandle
+        ? String(body.contactHandle).trim()
+        : null;
+    }
+
     const db = getDb();
 
     if (body.recordHandoff === true) {
@@ -65,7 +81,10 @@ export async function PATCH(
 
     if (Object.keys(updates).length === 0) {
       return NextResponse.json(
-        { error: "Provide status, notes, followUpAt, assignedTo, or recordHandoff" },
+        {
+          error:
+            "Provide status, notes, followUpAt, assignedTo, contactPhone, contactEmail, contactHandle, or recordHandoff",
+        },
         { status: 400 }
       );
     }

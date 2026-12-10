@@ -51,7 +51,11 @@ const SOURCE_OPTIONS = [
   { id: "olx_pk", label: "OLX Pakistan Wanted Posts (Free)" },
   { id: "daraz_pk", label: "Daraz.pk Q&A & Reviews (Free)" },
   { id: "serpapi", label: "SerpAPI (Google Indexed Posts)" },
-  { id: "youtube", label: "YouTube PK Comments" },
+  { id: "youtube", label: "YouTube PK Comments (API key)" },
+  {
+    id: "youtube_scrape",
+    label: "YouTube Comments (ytscrape · software + ecommerce)",
+  },
 ] as const;
 
 function parseList(raw: string): string[] {

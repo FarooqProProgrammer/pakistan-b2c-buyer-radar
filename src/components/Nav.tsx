@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3,
   Inbox,
+  Linkedin,
   ListFilter,
   MessageSquareText,
   Plug,
@@ -47,6 +48,7 @@ const WORKSPACE_ITEMS = [
 
 const TOOLS_ITEMS = [
   { href: "/signals", label: "Raw Signals", icon: Radio, section: "More Tools" },
+  { href: "/linkedin", label: "LinkedIn Scraper", icon: Linkedin, section: "More Tools" },
   { href: "/analytics", label: "Analytics", icon: BarChart3, section: "More Tools" },
   { href: "/competitors", label: "Competitor Radar", icon: Swords, section: "More Tools" },
   { href: "/stores", label: "Store Blueprints", icon: Store, section: "More Tools" },

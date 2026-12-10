@@ -2,6 +2,7 @@ import type { SourceConnector, SourceName } from "./types";
 import { redditConnector } from "./reddit";
 import { serpapiConnector } from "./serpapi";
 import { youtubeConnector } from "./youtube";
+import { youtubeScrapeConnector } from "./youtube-scrape";
 import { zernioConnector } from "./zernio";
 import { publicWebConnector } from "./public-web";
 import { pakwheelsConnector } from "./pakwheels";
@@ -12,6 +13,7 @@ import { xPublicConnector } from "./x-public";
 import { olxPkConnector } from "./olx-pk";
 import { darazPkConnector } from "./daraz-pk";
 import { linkedinPublicConnector } from "./linkedin-public";
+import { linkedinScrapeConnector } from "./linkedin-scrape";
 import { upworkPublicConnector } from "./upwork-public";
 
 const CONNECTORS: Record<SourceName, SourceConnector> = {
@@ -25,9 +27,11 @@ const CONNECTORS: Record<SourceName, SourceConnector> = {
   olx_pk: olxPkConnector,
   daraz_pk: darazPkConnector,
   linkedin_public: linkedinPublicConnector,
+  linkedin_scrape: linkedinScrapeConnector,
   upwork_public: upworkPublicConnector,
   serpapi: serpapiConnector,
   youtube: youtubeConnector,
+  youtube_scrape: youtubeScrapeConnector,
   zernio: zernioConnector,
 };
 

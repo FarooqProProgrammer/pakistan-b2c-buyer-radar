@@ -85,34 +85,68 @@ export function extractCity(text: string): string | null {
   return null;
 }
 
+function normalizePakPhone(rawInput: string): string | null {
+  let raw = rawInput.replace(/[^\d+]/g, "");
+  if (raw.startsWith("00")) raw = `+${raw.slice(2)}`;
+  if (raw.startsWith("+")) {
+    const digits = raw.slice(1);
+    if (/^923\d{9}$/.test(digits)) return `+${digits}`;
+    if (/^92\d{10}$/.test(digits)) return `+${digits}`;
+  }
+  if (/^923\d{9}$/.test(raw)) return `+${raw}`;
+  if (/^03\d{9}$/.test(raw)) return `+92${raw.slice(1)}`;
+  if (/^3\d{9}$/.test(raw)) return `+92${raw}`;
+  return null;
+}
+
 export function extractContactInfo(text: string): {
   contactPhone: string | null;
   contactEmail: string | null;
   contactHandle: string | null;
 } {
-  const emailMatch = text.match(
+  const haystack = text || "";
+
+  const emailMatch = haystack.match(
     /\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/
   );
   const contactEmail = emailMatch ? emailMatch[0].toLowerCase() : null;
 
-  const phoneMatch = text.match(
-    /(?:\+?92[\s-]?|0)3\d{2}[\s-]?\d{7}\b|wa\.me\/(923\d{9})\b/i
-  );
   let contactPhone: string | null = null;
-  if (phoneMatch) {
-    const raw = (phoneMatch[1] ?? phoneMatch[0]).replace(/[\s-]/g, "");
-    if (raw.startsWith("03")) {
-      contactPhone = `+92${raw.slice(1)}`;
-    } else if (raw.startsWith("92")) {
-      contactPhone = `+${raw}`;
-    } else {
-      contactPhone = raw;
+  const phonePatterns = [
+    /(?:https?:\/\/)?(?:api\.)?whatsapp\.com\/send\?[^.\s]*?(?:phone|text)=([+\d%]{10,20})/i,
+    /(?:https?:\/\/)?wa\.me\/(\+?92\d{10}|\d{10,13})/i,
+    /(?:whats?app|call|phone|mobile|number|nmbr|contact)[:\s]*([+0]?\d[\d\s-]{9,16}\d)/i,
+    /(?:\+?92[\s-]?)?0?3\d{2}[\s-]?\d{7}\b/,
+    /\+?923\d{2}[\s-]?\d{7}\b/,
+  ];
+  for (const pattern of phonePatterns) {
+    const match = haystack.match(pattern);
+    if (!match) continue;
+    const candidate = decodeURIComponent(match[1] ?? match[0]);
+    const normalized = normalizePakPhone(candidate);
+    if (normalized) {
+      contactPhone = normalized;
+      break;
     }
   }
 
-  const withoutEmails = contactEmail ? text.replace(emailMatch![0], " ") : text;
-  const handleMatch = withoutEmails.match(/(?:^|\s)(@[a-zA-Z0-9._]{3,30})\b/);
-  const contactHandle = handleMatch ? handleMatch[1] : null;
+  let working = haystack;
+  if (contactEmail) working = working.replace(emailMatch![0], " ");
+  if (contactPhone) {
+    working = working.replace(/\+?92[\s-]?\d[\d\s-]{8,14}\d/g, " ");
+  }
+
+  const handleMatch =
+    working.match(/(?:^|\s)(@[a-zA-Z0-9._]{3,30})\b/) ||
+    working.match(/(?:https?:\/\/)?(?:www\.)?t\.me\/([a-zA-Z0-9_]{4,32})/i) ||
+    working.match(
+      /(?:https?:\/\/)?(?:www\.)?(?:instagram|x|twitter)\.com\/([a-zA-Z0-9._]{2,30})/i
+    );
+  let contactHandle: string | null = null;
+  if (handleMatch) {
+    const raw = handleMatch[1] ?? handleMatch[0];
+    contactHandle = raw.startsWith("@") ? raw : `@${raw.replace(/^@/, "")}`;
+  }
 
   return { contactPhone, contactEmail, contactHandle };
 }

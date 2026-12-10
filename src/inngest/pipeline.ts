@@ -252,7 +252,27 @@ export async function runSignalScore(
     return { leadId: null };
   }
 
-  const contact = extractContactInfo(`${signal.title}\n${signal.body}`);
+  const contact = extractContactInfo(
+    `${signal.title}\n${signal.body}\n${signal.url}\n${signal.authorHandle}`
+  );
+
+  const genericAuthors = new Set([
+    "unknown",
+    "public-web",
+    "daraz-buyer",
+    "olx-pk",
+    "fb-public",
+    "fb-group",
+    "ig-public",
+    "x-public",
+    "youtube-user",
+  ]);
+  const authorFallback =
+    signal.authorHandle && !genericAuthors.has(signal.authorHandle.toLowerCase())
+      ? signal.authorHandle.startsWith("@")
+        ? signal.authorHandle
+        : signal.authorHandle
+      : null;
 
   const inserted = db
     .insert(leads)
@@ -268,14 +288,7 @@ export async function runSignalScore(
       suggestedReply: scored.suggestedReply,
       contactPhone: contact.contactPhone,
       contactEmail: contact.contactEmail,
-      contactHandle:
-        contact.contactHandle ??
-        (signal.authorHandle &&
-        !["unknown", "public-web", "daraz-buyer", "olx-pk", "fb-public", "ig-public", "x-public"].includes(
-          signal.authorHandle
-        )
-          ? signal.authorHandle
-          : null),
+      contactHandle: contact.contactHandle ?? authorFallback,
       clusterKey,
       duplicateCount: 1,
       status: "new",

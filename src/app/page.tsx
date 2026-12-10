@@ -7,6 +7,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  GripVertical,
   Kanban,
   LayoutList,
   RefreshCw,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { Nav } from "@/components/Nav";
 import { LeadCard, type LeadItem } from "@/components/LeadCard";
+import { LeadHunterBar } from "@/components/LeadHunterBar";
 import { SOURCE_OPTIONS } from "@/lib/sources";
 import {
   Card,
@@ -31,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -91,10 +94,20 @@ export default function LeadFeedPage() {
   const [hasBudgetOnly, setHasBudgetOnly] = useState(false);
   const [sortBy, setSortBy] = useState("score_desc");
   const [searchQuery, setSearchQuery] = useState("");
-  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [sourceGroup, setSourceGroup] = useState<
+    "all" | "youtube" | "facebook" | "social"
+  >("all");
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(true);
   const [scanningAll, setScanningAll] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [draggedLeadId, setDraggedLeadId] = useState<number | null>(null);
+  const [dragOverStage, setDragOverStage] = useState<string | null>(null);
+  const [continuousHunt, setContinuousHunt] = useState(false);
+  const [hunting, setHunting] = useState(false);
+  const [lastHuntAt, setLastHuntAt] = useState<string | null>(null);
+  const [lastHuntSummary, setLastHuntSummary] = useState<string | null>(null);
 
   function applyDatePreset(preset: string) {
     setDatePreset(preset);
@@ -144,6 +157,8 @@ export default function LeadFeedPage() {
     setHasBudgetOnly(false);
     setSortBy("score_desc");
     setSearchQuery("");
+    setCategoryFilter("all");
+    setSourceGroup("all");
   }
 
   const loadData = useCallback(async () => {
@@ -198,15 +213,74 @@ export default function LeadFeedPage() {
     loadData();
   }, [loadData]);
 
+  const runSocialHunt = useCallback(async () => {
+    setHunting(true);
+    try {
+      const res = await fetch("/api/social-lead-finder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setLastHuntAt(new Date().toISOString());
+        const enrichRes = await fetch("/api/leads/enrich-contacts", {
+          method: "POST",
+        });
+        const enrich = enrichRes.ok
+          ? await enrichRes.json().catch(() => ({}))
+          : {};
+        setLastHuntSummary(
+          `+${data.leadsCreated ?? 0} leads · ${data.signalsQueued ?? 0} signals · contacts filled ${enrich.updated ?? 0}`
+        );
+        await loadData();
+      } else {
+        setLastHuntSummary(data.error || "Hunt failed");
+      }
+    } finally {
+      setHunting(false);
+    }
+  }, [loadData]);
+
+  useEffect(() => {
+    if (!continuousHunt) return;
+    let cancelled = false;
+    const tick = async () => {
+      if (cancelled) return;
+      await runSocialHunt();
+    };
+    void tick();
+    const huntId = setInterval(() => {
+      void tick();
+    }, 15 * 60 * 1000);
+    const refreshId = setInterval(() => {
+      if (!cancelled) void loadData();
+    }, 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(huntId);
+      clearInterval(refreshId);
+    };
+    // Intentionally only rebinds when continuous mode toggles
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [continuousHunt]);
+
   async function handleStatusChange(id: number, status: string) {
+    const previousStatus = leads.find((l) => l.id === id)?.status;
+    if (!previousStatus || previousStatus === status) return;
+
+    setLeads((prev) =>
+      prev.map((l) => (l.id === id ? { ...l, status } : l))
+    );
+
     const res = await fetch(`/api/leads/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
     });
-    if (res.ok) {
+    if (!res.ok) {
       setLeads((prev) =>
-        prev.map((l) => (l.id === id ? { ...l, status } : l))
+        prev.map((l) => (l.id === id ? { ...l, status: previousStatus } : l))
       );
     }
   }
@@ -276,15 +350,38 @@ export default function LeadFeedPage() {
     setTimeout(() => setCopiedId(null), 1500);
   }
 
+  const categoryOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const l of leads) {
+      if (l.extractedCategory?.trim()) set.add(l.extractedCategory.trim());
+    }
+    return ["all", ...Array.from(set).sort()];
+  }, [leads]);
+
   const filteredLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return leads;
-    return leads.filter((l) =>
-      `${l.title} ${l.body} ${l.extractedProduct ?? ""} ${l.extractedCity ?? ""}`
+    return leads.filter((l) => {
+      if (categoryFilter !== "all" && l.extractedCategory !== categoryFilter) {
+        return false;
+      }
+      if (sourceGroup === "youtube" && !l.source.startsWith("youtube")) {
+        return false;
+      }
+      if (sourceGroup === "facebook" && !l.source.startsWith("facebook")) {
+        return false;
+      }
+      if (
+        sourceGroup === "social" &&
+        !/social lead finder/i.test(l.watchlistName ?? "")
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return `${l.title} ${l.body} ${l.extractedProduct ?? ""} ${l.extractedCategory ?? ""} ${l.extractedCity ?? ""} ${l.source} ${l.authorHandle}`
         .toLowerCase()
-        .includes(q)
-    );
-  }, [leads, searchQuery]);
+        .includes(q);
+    });
+  }, [leads, searchQuery, categoryFilter, sourceGroup]);
 
   async function handleSeedDemo() {
     setSeeding(true);
@@ -342,7 +439,13 @@ export default function LeadFeedPage() {
     const contactedOrWon = filteredLeads.filter(
       (l) => l.status === "contacted" || l.status === "won"
     ).length;
-    return { total, highIntent, fresh, contactedOrWon };
+    const youtube = filteredLeads.filter((l) =>
+      l.source.startsWith("youtube")
+    ).length;
+    const facebook = filteredLeads.filter((l) =>
+      l.source.startsWith("facebook")
+    ).length;
+    return { total, highIntent, fresh, contactedOrWon, youtube, facebook };
   }, [filteredLeads]);
 
   return (
@@ -353,7 +456,8 @@ export default function LeadFeedPage() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Lead Feed</h1>
             <p className="text-sm text-muted-foreground">
-              Real-time Pakistani B2C buyer-intent posts scored for outreach
+              Broader view of Pakistani buyer-intent leads — YouTube, Facebook &
+              watchlists
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -375,99 +479,90 @@ export default function LeadFeedPage() {
               <RefreshCw className="mr-1.5 size-3.5" />
               Refresh
             </Button>
-            <Button size="sm" render={<Link href="/watchlists" />}>
-              Manage Watchlists
-            </Button>
-          </div>
-        </div>
-
-        {/* 3-Step Daily Workflow */}
-        <div className="grid divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80 bg-card md:grid-cols-3 md:divide-x md:divide-y-0">
-          <div className="flex items-center justify-between gap-3 px-4 py-3">
-            <div>
-              <p className="font-mono text-[10px] font-semibold tracking-wider uppercase text-primary">
-                Step 1 · Scan
-              </p>
-              <p className="text-xs font-medium text-foreground">
-                Fetch fresh buyer posts
-              </p>
-            </div>
             <Button
               size="sm"
               onClick={handleScanAll}
               disabled={scanningAll || watchlists.length === 0}
-              className="h-7 px-2.5 text-xs active:scale-[0.98]"
             >
               <RefreshCw
-                className={`mr-1.5 size-3 ${scanningAll ? "animate-spin" : ""}`}
+                className={`mr-1.5 size-3.5 ${scanningAll ? "animate-spin" : ""}`}
               />
-              {scanningAll ? "Scanning..." : "Scan All"}
+              {scanningAll ? "Scanning..." : "Scan watchlists"}
             </Button>
-          </div>
-          <div className="flex items-center justify-between gap-3 px-4 py-3">
-            <div>
-              <p className="font-mono text-[10px] font-semibold tracking-wider uppercase text-muted-foreground">
-                Step 2 · Outreach
-              </p>
-              <p className="text-xs font-medium text-foreground">
-                Copy draft reply or WhatsApp buyer
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center justify-between gap-3 px-4 py-3">
-            <div>
-              <p className="font-mono text-[10px] font-semibold tracking-wider uppercase text-muted-foreground">
-                Step 3 · Close
-              </p>
-              <p className="text-xs font-medium text-foreground">
-                Move lead to Contacted → Won
-              </p>
-            </div>
+            <Button size="sm" variant="secondary" render={<Link href="/watchlists" />}>
+              Watchlists
+            </Button>
           </div>
         </div>
 
-        {/* Editorial Metric Strip */}
-        <div className="grid grid-cols-2 divide-y divide-border/80 overflow-hidden rounded-xl border border-border/80 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
-          <div className="px-5 py-4">
+        <LeadHunterBar
+          continuous={continuousHunt}
+          hunting={hunting}
+          lastHuntAt={lastHuntAt}
+          lastSummary={lastHuntSummary}
+          onToggleContinuous={() => setContinuousHunt((v) => !v)}
+          onHuntOnce={() => void runSocialHunt()}
+          onRefresh={() => void loadData()}
+        />
+
+        {/* Metric Strip */}
+        <div className="grid grid-cols-2 divide-y divide-border/80 overflow-hidden rounded-xl border border-border/80 bg-card lg:grid-cols-6 lg:divide-x lg:divide-y-0">
+          <div className="px-4 py-3">
             <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
-              Matching Leads
+              Matching
             </p>
-            <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+            <p className="mt-1 font-mono text-xl font-semibold tabular-nums">
               {stats.total}
             </p>
           </div>
-          <div className="px-5 py-4">
+          <div className="px-4 py-3">
             <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
-              High Intent (80+)
+              High Intent
             </p>
-            <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-primary">
+            <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-primary">
               {stats.highIntent}
             </p>
           </div>
-          <div className="px-5 py-4">
+          <div className="px-4 py-3">
             <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
-              New / Uncontacted
+              New
             </p>
-            <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+            <p className="mt-1 font-mono text-xl font-semibold tabular-nums">
               {stats.fresh}
             </p>
           </div>
-          <div className="px-5 py-4">
+          <div className="px-4 py-3">
             <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
-              Contacted / Won
+              Pipeline
             </p>
-            <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+            <p className="mt-1 font-mono text-xl font-semibold tabular-nums">
               {stats.contactedOrWon}
+            </p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
+              YouTube
+            </p>
+            <p className="mt-1 font-mono text-xl font-semibold tabular-nums">
+              {stats.youtube}
+            </p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
+              Facebook
+            </p>
+            <p className="mt-1 font-mono text-xl font-semibold tabular-nums">
+              {stats.facebook}
             </p>
           </div>
         </div>
 
-        {/* Filter Bar */}
+        {/* Filter Bar — primary filters always visible */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-3">
             <div className="flex items-center gap-2 text-sm font-medium">
               <SlidersHorizontal className="size-4 text-muted-foreground" />
-              Filters & Date Range
+              Filters · broader lead view
             </div>
             <div className="flex items-center gap-2">
               <Button
@@ -476,8 +571,7 @@ export default function LeadFeedPage() {
                 onClick={() => setShowAdvancedFilters((v) => !v)}
                 className="h-7 gap-1.5 text-xs"
               >
-                <SlidersHorizontal className="size-3" />
-                {showAdvancedFilters ? "Hide Filters" : "More Filters"}
+                {showAdvancedFilters ? "Hide extras" : "Date & budget"}
               </Button>
               <Button
                 size="sm"
@@ -491,13 +585,37 @@ export default function LeadFeedPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ["all", "All sources"],
+                  ["youtube", "YouTube"],
+                  ["facebook", "Facebook"],
+                  ["social", "Social Finder"],
+                ] as const
+              ).map(([id, label]) => (
+                <Button
+                  key={id}
+                  size="sm"
+                  variant={sourceGroup === id ? "default" : "outline"}
+                  onClick={() => {
+                    setSourceGroup(id);
+                    setSourceFilter("all");
+                  }}
+                  className="h-7 px-2.5 text-xs"
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+
             <div className="grid gap-3 md:grid-cols-3">
               <div className="relative md:col-span-2">
                 <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
                 <Input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search leads by product, city, or keyword..."
+                  placeholder="Search product, category, city, author, source…"
                   className="pl-9"
                 />
               </div>
@@ -509,15 +627,14 @@ export default function LeadFeedPage() {
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="score_desc">Sort: Highest Intent Score</SelectItem>
-                  <SelectItem value="newest">Sort: Newest First</SelectItem>
-                  <SelectItem value="budget_desc">Sort: Highest Budget (PKR)</SelectItem>
+                  <SelectItem value="score_desc">Highest intent score</SelectItem>
+                  <SelectItem value="newest">Newest first</SelectItem>
+                  <SelectItem value="budget_desc">Highest budget (PKR)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            {showAdvancedFilters && (
-              <>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
               <div className="space-y-1.5">
                 <Label>Stage</Label>
                 <Select
@@ -558,10 +675,32 @@ export default function LeadFeedPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label>Source</Label>
+                <Label>Category</Label>
+                <Select
+                  value={categoryFilter}
+                  onValueChange={(v) => setCategoryFilter(v ?? "all")}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="All categories" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categoryOptions.map((cat) => (
+                      <SelectItem key={cat} value={cat}>
+                        {cat === "all" ? "All categories" : cat}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Exact source</Label>
                 <Select
                   value={sourceFilter}
-                  onValueChange={(v) => setSourceFilter(v ?? "all")}
+                  onValueChange={(v) => {
+                    setSourceFilter(v ?? "all");
+                    setSourceGroup("all");
+                  }}
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="All sources" />
@@ -597,24 +736,6 @@ export default function LeadFeedPage() {
                 </Select>
               </div>
 
-              <div className="space-y-1.5">
-                <Label>Assignee</Label>
-                <Select
-                  value={assigneeFilter}
-                  onValueChange={(v) => setAssigneeFilter(v ?? "all")}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="All operators" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All operators</SelectItem>
-                    <SelectItem value="Ali">Ali</SelectItem>
-                    <SelectItem value="Sara">Sara</SelectItem>
-                    <SelectItem value="Usman">Usman</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <Label>Min Score</Label>
@@ -635,121 +756,120 @@ export default function LeadFeedPage() {
               </div>
             </div>
 
-            {/* Date Range & Budget Filters */}
-            <div className="grid gap-4 border-t pt-4 sm:grid-cols-2 lg:grid-cols-6">
-              <div className="space-y-1.5">
-                <Label className="flex items-center gap-1">
-                  <Calendar className="size-3.5 text-muted-foreground" />
-                  Date Range
-                </Label>
-                <Select
-                  value={datePreset}
-                  onValueChange={(v) => applyDatePreset(v ?? "all")}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All time</SelectItem>
-                    <SelectItem value="today">Today</SelectItem>
-                    <SelectItem value="7d">Last 7 days</SelectItem>
-                    <SelectItem value="30d">Last 30 days</SelectItem>
-                    <SelectItem value="custom">Custom range</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="date-from">From Date</Label>
-                <Input
-                  id="date-from"
-                  type="date"
-                  value={dateFrom}
-                  onChange={(e) => {
-                    setDatePreset("custom");
-                    setDateFrom(e.target.value);
-                  }}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="date-to">To Date</Label>
-                <Input
-                  id="date-to"
-                  type="date"
-                  value={dateTo}
-                  onChange={(e) => {
-                    setDatePreset("custom");
-                    setDateTo(e.target.value);
-                  }}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="min-budget">Min Budget (PKR)</Label>
-                <Input
-                  id="min-budget"
-                  type="number"
-                  placeholder="e.g. 5000"
-                  value={minBudget}
-                  onChange={(e) => setMinBudget(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="max-budget">Max Budget (PKR)</Label>
-                <Input
-                  id="max-budget"
-                  type="number"
-                  placeholder="e.g. 100000"
-                  value={maxBudget}
-                  onChange={(e) => setMaxBudget(e.target.value)}
-                />
-              </div>
-
-              <div className="flex items-end pb-2">
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id="has-budget"
-                    checked={hasBudgetOnly}
-                    onCheckedChange={(c) => setHasBudgetOnly(Boolean(c))}
-                  />
-                  <Label
-                    htmlFor="has-budget"
-                    className="cursor-pointer text-xs font-normal"
+            {showAdvancedFilters && (
+              <div className="grid gap-4 border-t pt-4 sm:grid-cols-2 lg:grid-cols-6">
+                <div className="space-y-1.5">
+                  <Label>Assignee</Label>
+                  <Select
+                    value={assigneeFilter}
+                    onValueChange={(v) => setAssigneeFilter(v ?? "all")}
                   >
-                    Has PKR budget
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="All operators" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All operators</SelectItem>
+                      <SelectItem value="Ali">Ali</SelectItem>
+                      <SelectItem value="Sara">Sara</SelectItem>
+                      <SelectItem value="Usman">Usman</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="flex items-center gap-1">
+                    <Calendar className="size-3.5 text-muted-foreground" />
+                    Date Range
                   </Label>
+                  <Select
+                    value={datePreset}
+                    onValueChange={(v) => applyDatePreset(v ?? "all")}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All time</SelectItem>
+                      <SelectItem value="today">Today</SelectItem>
+                      <SelectItem value="7d">Last 7 days</SelectItem>
+                      <SelectItem value="30d">Last 30 days</SelectItem>
+                      <SelectItem value="custom">Custom range</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="date-from">From Date</Label>
+                  <Input
+                    id="date-from"
+                    type="date"
+                    value={dateFrom}
+                    onChange={(e) => {
+                      setDatePreset("custom");
+                      setDateFrom(e.target.value);
+                    }}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="date-to">To Date</Label>
+                  <Input
+                    id="date-to"
+                    type="date"
+                    value={dateTo}
+                    onChange={(e) => {
+                      setDatePreset("custom");
+                      setDateTo(e.target.value);
+                    }}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="min-budget">Min Budget (PKR)</Label>
+                  <Input
+                    id="min-budget"
+                    type="number"
+                    placeholder="e.g. 5000"
+                    value={minBudget}
+                    onChange={(e) => setMinBudget(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="max-budget">Max Budget (PKR)</Label>
+                  <Input
+                    id="max-budget"
+                    type="number"
+                    placeholder="e.g. 100000"
+                    value={maxBudget}
+                    onChange={(e) => setMaxBudget(e.target.value)}
+                  />
+                </div>
+
+                <div className="flex items-end pb-2 lg:col-span-6">
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="has-budget"
+                      checked={hasBudgetOnly}
+                      onCheckedChange={(c) => setHasBudgetOnly(Boolean(c))}
+                    />
+                    <Label
+                      htmlFor="has-budget"
+                      className="cursor-pointer text-xs font-normal"
+                    >
+                      Has PKR budget only
+                    </Label>
+                  </div>
                 </div>
               </div>
-            </div>
-              </>
             )}
 
-            <div className="flex flex-wrap items-center gap-1.5 border-t pt-3">
-              <span className="mr-1 text-xs font-medium text-muted-foreground">
-                Quick source:
-              </span>
-              <Button
-                size="sm"
-                variant={sourceFilter === "all" ? "default" : "outline"}
-                onClick={() => setSourceFilter("all")}
-                className="h-7 px-2.5 text-xs"
-              >
-                All
-              </Button>
-              {SOURCE_OPTIONS.map((s) => (
-                <Button
-                  key={s.id}
-                  size="sm"
-                  variant={sourceFilter === s.id ? "default" : "outline"}
-                  onClick={() => setSourceFilter(s.id)}
-                  className="h-7 px-2.5 text-xs"
-                >
-                  {s.shortLabel}
-                </Button>
-              ))}
-            </div>
+            <p className="text-xs text-muted-foreground">
+              Showing {filteredLeads.length} lead
+              {filteredLeads.length === 1 ? "" : "s"}
+              {sourceGroup !== "all" ? ` · ${sourceGroup}` : ""}
+              {categoryFilter !== "all" ? ` · ${categoryFilter}` : ""}
+            </p>
           </CardContent>
         </Card>
 
@@ -777,9 +897,9 @@ export default function LeadFeedPage() {
             <CardHeader>
               <CardTitle className="text-base">No matching leads</CardTitle>
               <CardDescription>
-                Create a watchlist and click &ldquo;Run Now&rdquo; to scan
-                Reddit Pakistan, PakWheels, and the open-source web scraper, or
-                load sample Pakistani buyer leads.
+                Start continuous YT + Facebook hunting above, loosen filters, or
+                scan watchlists. You can also load sample leads to preview the
+                pipeline.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
@@ -820,10 +940,44 @@ export default function LeadFeedPage() {
                   const stageLeads = filteredLeads.filter(
                     (l) => l.status === stage.id
                   );
+                  const isDropTarget = dragOverStage === stage.id;
                   return (
                     <div
                       key={stage.id}
-                      className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3"
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "move";
+                        if (dragOverStage !== stage.id) {
+                          setDragOverStage(stage.id);
+                        }
+                      }}
+                      onDragLeave={(e) => {
+                        if (
+                          !e.currentTarget.contains(
+                            e.relatedTarget as Node | null
+                          )
+                        ) {
+                          setDragOverStage((prev) =>
+                            prev === stage.id ? null : prev
+                          );
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const rawId = e.dataTransfer.getData("text/plain");
+                        const id =
+                          draggedLeadId ?? (rawId ? Number(rawId) : null);
+                        setDragOverStage(null);
+                        setDraggedLeadId(null);
+                        if (id != null && !Number.isNaN(id)) {
+                          void handleStatusChange(id, stage.id);
+                        }
+                      }}
+                      className={`flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 transition-colors ${
+                        isDropTarget
+                          ? "border-primary/50 bg-muted/60 ring-2 ring-primary/40"
+                          : ""
+                      }`}
                     >
                       <div className="flex items-center justify-between px-1">
                         <span className="text-sm font-medium">
@@ -834,116 +988,139 @@ export default function LeadFeedPage() {
                         </Badge>
                       </div>
 
-                      <div className="flex flex-col gap-3">
-                        {stageLeads.length === 0 ? (
-                          <div className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground">
-                            No leads in {stage.label}
-                          </div>
-                        ) : (
-                          stageLeads.map((lead) => (
-                            <Card key={lead.id} className="gap-2">
-                              <CardHeader className="space-y-2 p-3 pb-1">
-                                <div className="flex items-center justify-between gap-1">
-                                  <Badge
-                                    variant={
-                                      lead.intentScore >= 80
-                                        ? "default"
-                                        : "secondary"
-                                    }
-                                    className="font-mono text-[11px] tabular-nums"
-                                  >
-                                    {lead.intentScore}
-                                  </Badge>
-                                  <Badge
-                                    variant="outline"
-                                    className="text-[11px]"
-                                  >
-                                    {lead.source}
-                                  </Badge>
-                                </div>
-                                <CardTitle className="line-clamp-2 text-sm leading-snug">
-                                  {lead.title ||
-                                    lead.extractedProduct ||
-                                    "Buyer Lead"}
-                                </CardTitle>
-                              </CardHeader>
-
-                              <CardContent className="space-y-2.5 p-3 pt-1">
-                                <div className="flex flex-wrap gap-1">
-                                  {lead.extractedCity && (
+                      {stageLeads.length === 0 ? (
+                        <div className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground">
+                          No leads in {stage.label}
+                        </div>
+                      ) : (
+                        <ScrollArea className="max-h-[820px] pr-2.5 [&>[data-slot=scroll-area-viewport]]:max-h-[820px]">
+                          <div className="flex flex-col gap-3 p-0.5">
+                            {stageLeads.map((lead) => (
+                              <Card
+                                key={lead.id}
+                                draggable
+                                onDragStart={(e) => {
+                                  setDraggedLeadId(lead.id);
+                                  e.dataTransfer.effectAllowed = "move";
+                                  e.dataTransfer.setData(
+                                    "text/plain",
+                                    String(lead.id)
+                                  );
+                                }}
+                                onDragEnd={() => {
+                                  setDraggedLeadId(null);
+                                  setDragOverStage(null);
+                                }}
+                                className={`cursor-grab gap-2 transition-opacity active:cursor-grabbing ${
+                                  draggedLeadId === lead.id ? "opacity-50" : ""
+                                }`}
+                              >
+                                <CardHeader className="space-y-2 p-3 pb-1">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <div className="flex items-center gap-1.5">
+                                      <GripVertical className="size-3.5 shrink-0 text-muted-foreground/60" />
+                                      <Badge
+                                        variant={
+                                          lead.intentScore >= 80
+                                            ? "default"
+                                            : "secondary"
+                                        }
+                                        className="font-mono text-[11px] tabular-nums"
+                                      >
+                                        {lead.intentScore}
+                                      </Badge>
+                                    </div>
                                     <Badge
-                                      variant="secondary"
+                                      variant="outline"
                                       className="text-[11px]"
                                     >
-                                      {lead.extractedCity}
+                                      {lead.source}
                                     </Badge>
-                                  )}
-                                  {lead.budgetPkr && (
-                                    <Badge
-                                      variant="secondary"
-                                      className="text-[11px] tabular-nums"
-                                    >
-                                      PKR {lead.budgetPkr.toLocaleString()}
-                                    </Badge>
-                                  )}
-                                </div>
-
-                                <div className="space-y-1.5">
-                                  <Select
-                                    value={lead.status}
-                                    onValueChange={(next) => {
-                                      if (next)
-                                        handleStatusChange(lead.id, next);
-                                    }}
-                                  >
-                                    <SelectTrigger
-                                      size="sm"
-                                      className="w-full text-xs"
-                                    >
-                                      <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {STAGES.map((s) => (
-                                        <SelectItem key={s.id} value={s.id}>
-                                          Stage: {s.label}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-
-                                  <div className="flex items-center justify-between gap-1">
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      className="h-7 px-2 text-xs"
-                                      onClick={() => handleCopyReply(lead)}
-                                    >
-                                      <Copy className="mr-1 size-3" />
-                                      {copiedId === lead.id
-                                        ? "Copied"
-                                        : "Copy Reply"}
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      className="h-7 px-2 text-xs"
-                                      render={
-                                        <a
-                                          href={lead.url}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                        />
-                                      }
-                                    >
-                                      <ExternalLink className="size-3" />
-                                    </Button>
                                   </div>
-                                </div>
-                              </CardContent>
-                            </Card>
-                          ))
-                        )}
-                      </div>
+                                  <CardTitle className="line-clamp-2 text-sm leading-snug">
+                                    {lead.title ||
+                                      lead.extractedProduct ||
+                                      "Buyer Lead"}
+                                  </CardTitle>
+                                </CardHeader>
+
+                                <CardContent className="space-y-2.5 p-3 pt-1">
+                                  <div className="flex flex-wrap gap-1">
+                                    {lead.extractedCity && (
+                                      <Badge
+                                        variant="secondary"
+                                        className="text-[11px]"
+                                      >
+                                        {lead.extractedCity}
+                                      </Badge>
+                                    )}
+                                    {lead.budgetPkr && (
+                                      <Badge
+                                        variant="secondary"
+                                        className="text-[11px] tabular-nums"
+                                      >
+                                        PKR {lead.budgetPkr.toLocaleString()}
+                                      </Badge>
+                                    )}
+                                  </div>
+
+                                  <div className="space-y-1.5">
+                                    <Select
+                                      value={lead.status}
+                                      onValueChange={(next) => {
+                                        if (next)
+                                          handleStatusChange(lead.id, next);
+                                      }}
+                                    >
+                                      <SelectTrigger
+                                        size="sm"
+                                        className="w-full text-xs"
+                                      >
+                                        <SelectValue />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {STAGES.map((s) => (
+                                          <SelectItem key={s.id} value={s.id}>
+                                            Stage: {s.label}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+
+                                    <div className="flex items-center justify-between gap-1">
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="h-7 px-2 text-xs"
+                                        onClick={() => handleCopyReply(lead)}
+                                      >
+                                        <Copy className="mr-1 size-3" />
+                                        {copiedId === lead.id
+                                          ? "Copied"
+                                          : "Copy Reply"}
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="h-7 px-2 text-xs"
+                                        render={
+                                          <a
+                                            href={lead.url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                          />
+                                        }
+                                      >
+                                        <ExternalLink className="size-3" />
+                                      </Button>
+                                    </div>
+                                  </div>
+                                </CardContent>
+                              </Card>
+                            ))}
+                          </div>
+                        </ScrollArea>
+                      )}
                     </div>
                   );
                 })}
@@ -960,6 +1137,7 @@ export default function LeadFeedPage() {
                         <TableHead>Score</TableHead>
                         <TableHead>Lead / Post</TableHead>
                         <TableHead>Source</TableHead>
+                        <TableHead>Contact</TableHead>
                         <TableHead>City</TableHead>
                         <TableHead>Budget</TableHead>
                         <TableHead>Stage</TableHead>
@@ -989,6 +1167,23 @@ export default function LeadFeedPage() {
                           </TableCell>
                           <TableCell>
                             <Badge variant="outline">{lead.source}</Badge>
+                          </TableCell>
+                          <TableCell className="max-w-[12rem] text-xs">
+                            <div className="space-y-0.5">
+                              {lead.contactPhone ? (
+                                <p className="truncate font-medium">
+                                  {lead.contactPhone}
+                                </p>
+                              ) : null}
+                              {lead.contactEmail ? (
+                                <p className="truncate text-muted-foreground">
+                                  {lead.contactEmail}
+                                </p>
+                              ) : null}
+                              {!lead.contactPhone && !lead.contactEmail ? (
+                                <p className="text-muted-foreground">—</p>
+                              ) : null}
+                            </div>
                           </TableCell>
                           <TableCell>{lead.extractedCity ?? "—"}</TableCell>
                           <TableCell className="tabular-nums">

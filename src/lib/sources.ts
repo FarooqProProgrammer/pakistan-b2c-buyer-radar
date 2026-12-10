@@ -11,6 +11,7 @@ export const SOURCE_OPTIONS: ReadonlyArray<{
   { id: "facebook_groups", label: "Facebook Public Groups (Ridy Playwright)", shortLabel: "FB Groups Scraper" },
   { id: "instagram_public", label: "Instagram Public Posts & Reels (Free)", shortLabel: "Instagram Public" },
   { id: "linkedin_public", label: "LinkedIn Public Posts (Free, software clients)", shortLabel: "LinkedIn" },
+  { id: "linkedin_scrape", label: "LinkedIn Scraper (joeyism/linkedin_scraper)", shortLabel: "LinkedIn Scrape" },
   { id: "upwork_public", label: "Upwork Public Job Posts (Free, software clients)", shortLabel: "Upwork" },
   { id: "olx_pk", label: "OLX Pakistan Wanted Posts (Free)", shortLabel: "OLX Pakistan" },
   { id: "x_public", label: "X / Twitter Public PK Posts (Free)", shortLabel: "X / Twitter Public" },
@@ -18,7 +19,12 @@ export const SOURCE_OPTIONS: ReadonlyArray<{
   { id: "public_web", label: "Open-Source Web Scraper (Bing / DDG PK)", shortLabel: "Open Web Scraper" },
   { id: "pakwheels", label: "PakWheels Forums (Open-Source)", shortLabel: "PakWheels Forums" },
   { id: "serpapi", label: "SerpAPI (Google Indexed Posts)", shortLabel: "SerpAPI" },
-  { id: "youtube", label: "YouTube PK Comments", shortLabel: "YouTube PK" },
+  { id: "youtube", label: "YouTube PK Comments (API key)", shortLabel: "YouTube API" },
+  {
+    id: "youtube_scrape",
+    label: "YouTube Comments (ytscrape · software + ecommerce)",
+    shortLabel: "YouTube Scrape",
+  },
 ];
 
 export const SOURCE_LABELS: Record<string, string> = Object.fromEntries(

@@ -9,9 +9,11 @@ export type SourceName =
   | "olx_pk"
   | "daraz_pk"
   | "linkedin_public"
+  | "linkedin_scrape"
   | "upwork_public"
   | "serpapi"
   | "youtube"
+  | "youtube_scrape"
   | "zernio";
 
 export interface RawSignalInput {
