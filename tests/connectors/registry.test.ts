@@ -485,9 +485,11 @@ describe("connector registry & optional connectors", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("zernio skips when ZERNIO_API_KEY is missing and parses comments when set", async () => {
+  it("zernio skips when ZERNIO_API_KEY is missing and scrapes TikTok comments when set", async () => {
     const prevKey = process.env.ZERNIO_API_KEY;
+    const prevPlatforms = process.env.ZERNIO_PLATFORMS;
     delete process.env.ZERNIO_API_KEY;
+    delete process.env.ZERNIO_PLATFORMS;
 
     const skipped = await getConnector("zernio").fetchSignals({
       keywords: ["smartwatch"],
@@ -496,25 +498,60 @@ describe("connector registry & optional connectors", () => {
     expect(skipped.status).toBe("skipped");
 
     process.env.ZERNIO_API_KEY = "sk_test_zernio";
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          data: [
-            {
-              _id: "c_101",
-              platform: "tiktok",
-              text: "Price kya hai? Lahore me COD milega?",
-              authorUsername: "sana_pk",
-              postTitle: "T900 Smartwatch Unboxing",
-              postUrl: "https://www.tiktok.com/@farooq.ayub/video/123",
-              createdAt: "2026-12-10T06:00:00.000Z",
-            },
-          ],
-        }),
-      })
-    );
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/accounts")) {
+        return {
+          ok: true,
+          json: async () => ({
+            accounts: [
+              {
+                _id: "acc_tt",
+                platform: "tiktok",
+                username: "farooq.ayub",
+                isActive: true,
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes("/inbox/comments?") && !url.includes("/inbox/comments/")) {
+        return { ok: true, json: async () => ({ data: [] }) };
+      }
+      if (url.includes("/accounts/acc_tt/posts")) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                id: "vid_123",
+                platformPostId: "vid_123",
+                platform: "tiktok",
+                content: "T900 Smartwatch Unboxing",
+                platformPostUrl: "https://www.tiktok.com/@farooq.ayub/video/123",
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes("/inbox/comments/vid_123")) {
+        return {
+          ok: true,
+          json: async () => ({
+            comments: [
+              {
+                id: "c_101",
+                message: "Price kya hai? Lahore me COD milega?",
+                from: { username: "sana_pk" },
+                createdTime: "2026-12-10T06:00:00.000Z",
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
 
     try {
       const res = await getConnector("zernio").fetchSignals({
@@ -529,8 +566,11 @@ describe("connector registry & optional connectors", () => {
         authorHandle: "@sana_pk",
         body: "Price kya hai? Lahore me COD milega?",
       });
+      expect(fetchMock).toHaveBeenCalled();
     } finally {
       process.env.ZERNIO_API_KEY = prevKey;
+      if (prevPlatforms === undefined) delete process.env.ZERNIO_PLATFORMS;
+      else process.env.ZERNIO_PLATFORMS = prevPlatforms;
     }
   });
 });

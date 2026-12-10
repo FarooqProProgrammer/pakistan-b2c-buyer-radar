@@ -1,11 +1,12 @@
 import type { SourceName } from "@/connectors/types";
 
-export const SOCIAL_FINDER_WATCHLIST_NAME = "Social Lead Finder (YT + FB)";
+export const SOCIAL_FINDER_WATCHLIST_NAME = "Social Lead Finder (YT + FB + TikTok)";
 
 export const DEFAULT_SOCIAL_SOURCES: SourceName[] = [
   "youtube_scrape",
   "facebook_public",
   "facebook_groups",
+  "zernio",
 ];
 
 export const DEFAULT_KEYWORDS = [

@@ -8,6 +8,7 @@ import {
   Linkedin,
   ListFilter,
   MessageSquareText,
+  Music2,
   Plug,
   Plus,
   Radio,
@@ -48,6 +49,7 @@ const WORKSPACE_ITEMS = [
 
 const TOOLS_ITEMS = [
   { href: "/signals", label: "Raw Signals", icon: Radio, section: "More Tools" },
+  { href: "/tiktok", label: "TikTok Scraper", icon: Music2, section: "More Tools" },
   { href: "/linkedin", label: "LinkedIn Scraper", icon: Linkedin, section: "More Tools" },
   { href: "/analytics", label: "Analytics", icon: BarChart3, section: "More Tools" },
   { href: "/competitors", label: "Competitor Radar", icon: Swords, section: "More Tools" },
