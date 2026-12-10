@@ -14,6 +14,7 @@ export type SourceName =
   | "serpapi"
   | "youtube"
   | "youtube_scrape"
+  | "tiktok_scrape"
   | "zernio";
 
 export interface RawSignalInput {

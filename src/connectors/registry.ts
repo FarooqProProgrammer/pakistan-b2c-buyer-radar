@@ -3,6 +3,7 @@ import { redditConnector } from "./reddit";
 import { serpapiConnector } from "./serpapi";
 import { youtubeConnector } from "./youtube";
 import { youtubeScrapeConnector } from "./youtube-scrape";
+import { tiktokScrapeConnector } from "./tiktok-scrape";
 import { zernioConnector } from "./zernio";
 import { publicWebConnector } from "./public-web";
 import { pakwheelsConnector } from "./pakwheels";
@@ -32,6 +33,7 @@ const CONNECTORS: Record<SourceName, SourceConnector> = {
   serpapi: serpapiConnector,
   youtube: youtubeConnector,
   youtube_scrape: youtubeScrapeConnector,
+  tiktok_scrape: tiktokScrapeConnector,
   zernio: zernioConnector,
 };
 

@@ -278,6 +278,7 @@ export async function executeAgentTool(
           keywordsJson: JSON.stringify(keywords),
           citiesJson: JSON.stringify(cities),
           sourcesJson: JSON.stringify([
+            "tiktok_scrape",
             "zernio",
             "facebook_public",
             "instagram_public",

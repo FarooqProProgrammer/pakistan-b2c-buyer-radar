@@ -134,13 +134,22 @@ export function listRecentLinkedInLeads(db: AppDatabase, limit = 25) {
       id: leads.id,
       intentScore: leads.intentScore,
       product: leads.extractedProduct,
+      category: leads.extractedCategory,
       city: leads.extractedCity,
+      budgetPkr: leads.budgetPkr,
+      intentReason: leads.intentReason,
+      suggestedReply: leads.suggestedReply,
+      contactPhone: leads.contactPhone,
+      contactEmail: leads.contactEmail,
+      contactHandle: leads.contactHandle,
       status: leads.status,
       createdAt: leads.createdAt,
       title: rawSignals.title,
+      body: rawSignals.body,
       url: rawSignals.url,
       authorHandle: rawSignals.authorHandle,
       source: rawSignals.source,
+      publishedAt: rawSignals.publishedAt,
     })
     .from(leads)
     .innerJoin(rawSignals, eq(leads.rawSignalId, rawSignals.id))

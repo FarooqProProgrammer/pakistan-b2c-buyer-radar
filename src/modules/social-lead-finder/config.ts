@@ -6,6 +6,7 @@ export const DEFAULT_SOCIAL_SOURCES: SourceName[] = [
   "youtube_scrape",
   "facebook_public",
   "facebook_groups",
+  "tiktok_scrape",
   "zernio",
 ];
 

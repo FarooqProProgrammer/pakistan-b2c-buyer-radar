@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { SOURCE_LABELS } from "@/lib/sources";
 import {
   Check,
@@ -418,6 +419,13 @@ export function LeadCard({
             onClick={() => handleStatus("dismissed")}
           >
             Dismiss
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            render={<Link href={`/leads/${lead.id}`} />}
+          >
+            Lead Details
           </Button>
         </div>
       </CardFooter>

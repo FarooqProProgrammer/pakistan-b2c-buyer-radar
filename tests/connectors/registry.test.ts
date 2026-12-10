@@ -175,6 +175,7 @@ describe("connector registry & optional connectors", () => {
       "linkedin_public",
       "upwork_public",
       "youtube_scrape",
+      "tiktok_scrape",
     ] as const) {
       expect(statuses.find((s) => s.name === name)?.configured).toBe(true);
     }

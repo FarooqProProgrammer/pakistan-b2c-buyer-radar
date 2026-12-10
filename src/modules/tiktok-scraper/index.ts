@@ -4,7 +4,6 @@ export {
   getTikTokScraperStatus,
   listRecentTikTokLeads,
   runTikTokScraper,
-  type TikTokAccountSummary,
   type TikTokScrapeItem,
   type TikTokScrapeOptions,
   type TikTokScrapeResult,

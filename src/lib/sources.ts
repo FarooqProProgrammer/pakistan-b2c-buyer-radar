@@ -5,6 +5,11 @@ export const SOURCE_OPTIONS: ReadonlyArray<{
   label: string;
   shortLabel: string;
 }> = [
+  {
+    id: "tiktok_scrape",
+    label: "TikTok Comments (tokscrape · public search)",
+    shortLabel: "TikTok Scrape",
+  },
   { id: "zernio", label: "Zernio Social Inbox (TikTok / IG / FB / X)", shortLabel: "Zernio Inbox" },
   { id: "daraz_pk", label: "Daraz.pk Buyer Intent (Free)", shortLabel: "Daraz.pk" },
   { id: "facebook_public", label: "Facebook Public Posts & Groups (Free)", shortLabel: "Facebook Public" },

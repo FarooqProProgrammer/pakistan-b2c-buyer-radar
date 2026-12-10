@@ -19,3 +19,8 @@ vendor/ytscrape/.venv/
 vendor/ytscrape/**/__pycache__/
 vendor/ytscrape/**/*.pyc
 vendor/ytscrape/.pytest_cache/
+
+vendor/tokscrape/.venv/
+vendor/tokscrape/**/__pycache__/
+vendor/tokscrape/**/*.pyc
+vendor/tokscrape/.pytest_cache/

@@ -16,6 +16,8 @@
     "yt-scraper:test": "py -3 vendor/ytscrape/radar_bridge.py --keywords laptop --cities Lahore --niches ecommerce software --max-videos 1 --max-comments 5 --max-queries 1",
     "li-scraper:install": "py -3 -m pip install -e vendor/linkedin-scraper && py -3 -m playwright install chromium",
     "li-scraper:test": "py -3 vendor/linkedin-scraper/radar_bridge.py --mode jobs --keywords \"software developer\" --location \"Pakistan\" --limit 5",
+    "tt-scraper:install": "py -3 -m pip install -e \"vendor/tokscrape[playwright]\" && py -3 -c \"import os; os.environ['PLAYWRIGHT_BROWSERS_PATH']=os.path.expandvars(r'%LOCALAPPDATA%\\\\ms-playwright'); import subprocess,sys; sys.exit(subprocess.call([sys.executable,'-m','patchright','install','chromium']))\"",
+    "tt-scraper:test": "py -3 vendor/tokscrape/radar_bridge.py --keywords laptop --cities Lahore --niches ecommerce --max-videos 1 --max-comments 5 --max-queries 1",
     "find-leads": "tsx --tsconfig tsconfig.json src/modules/social-lead-finder/cli.ts",
     "find-leads:loop": "tsx --tsconfig tsconfig.json src/modules/social-lead-finder/cli.ts --loop --interval 30"
   },

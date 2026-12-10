@@ -1038,9 +1038,14 @@ export default function LeadFeedPage() {
                                     </Badge>
                                   </div>
                                   <CardTitle className="line-clamp-2 text-sm leading-snug">
-                                    {lead.title ||
-                                      lead.extractedProduct ||
-                                      "Buyer Lead"}
+                                    <Link
+                                      href={`/leads/${lead.id}`}
+                                      className="hover:underline underline-offset-2"
+                                    >
+                                      {lead.title ||
+                                        lead.extractedProduct ||
+                                        "Buyer Lead"}
+                                    </Link>
                                   </CardTitle>
                                 </CardHeader>
 
@@ -1099,20 +1104,30 @@ export default function LeadFeedPage() {
                                           ? "Copied"
                                           : "Copy Reply"}
                                       </Button>
-                                      <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        className="h-7 px-2 text-xs"
-                                        render={
-                                          <a
-                                            href={lead.url}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                          />
-                                        }
-                                      >
-                                        <ExternalLink className="size-3" />
-                                      </Button>
+                                      <div className="flex items-center gap-0.5">
+                                        <Button
+                                          size="sm"
+                                          variant="ghost"
+                                          className="h-7 px-2 text-xs"
+                                          render={<Link href={`/leads/${lead.id}`} />}
+                                        >
+                                          Details
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="ghost"
+                                          className="h-7 px-2 text-xs"
+                                          render={
+                                            <a
+                                              href={lead.url}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                            />
+                                          }
+                                        >
+                                          <ExternalLink className="size-3" />
+                                        </Button>
+                                      </div>
                                     </div>
                                   </div>
                                 </CardContent>
@@ -1158,9 +1173,12 @@ export default function LeadFeedPage() {
                             </Badge>
                           </TableCell>
                           <TableCell className="max-w-xs">
-                            <p className="truncate font-medium">
+                            <Link
+                              href={`/leads/${lead.id}`}
+                              className="block truncate font-medium hover:underline underline-offset-2"
+                            >
                               {lead.title || lead.extractedProduct || "Lead"}
-                            </p>
+                            </Link>
                             <p className="truncate text-xs text-muted-foreground">
                               {lead.authorHandle}
                             </p>
@@ -1212,6 +1230,13 @@ export default function LeadFeedPage() {
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex justify-end gap-1">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                render={<Link href={`/leads/${lead.id}`} />}
+                              >
+                                Details
+                              </Button>
                               <Button
                                 size="sm"
                                 variant="outline"

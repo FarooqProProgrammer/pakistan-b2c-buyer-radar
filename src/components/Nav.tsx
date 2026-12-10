@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
+  Bot,
   Inbox,
   Linkedin,
   ListFilter,
@@ -47,17 +48,21 @@ const WORKSPACE_ITEMS = [
   { href: "/settings", label: "Setup & Sources", icon: Plug, section: "Daily Workflow" },
 ] as const;
 
+const SCRAPER_ITEMS = [
+  { href: "/scrapers", label: "All Scrapers", icon: Bot, section: "Scrapers" },
+  { href: "/tiktok", label: "TikTok Scraper", icon: Music2, section: "Scrapers" },
+  { href: "/linkedin", label: "LinkedIn Scraper", icon: Linkedin, section: "Scrapers" },
+] as const;
+
 const TOOLS_ITEMS = [
   { href: "/signals", label: "Raw Signals", icon: Radio, section: "More Tools" },
-  { href: "/tiktok", label: "TikTok Scraper", icon: Music2, section: "More Tools" },
-  { href: "/linkedin", label: "LinkedIn Scraper", icon: Linkedin, section: "More Tools" },
   { href: "/analytics", label: "Analytics", icon: BarChart3, section: "More Tools" },
   { href: "/competitors", label: "Competitor Radar", icon: Swords, section: "More Tools" },
   { href: "/stores", label: "Store Blueprints", icon: Store, section: "More Tools" },
   { href: "/templates", label: "Reply Templates", icon: MessageSquareText, section: "More Tools" },
 ] as const;
 
-const ALL_ITEMS = [...WORKSPACE_ITEMS, ...TOOLS_ITEMS];
+const ALL_ITEMS = [...WORKSPACE_ITEMS, ...SCRAPER_ITEMS, ...TOOLS_ITEMS];
 
 export function Nav({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -153,6 +158,7 @@ export function Nav({ children }: { children: React.ReactNode }) {
 
         <SidebarContent className="py-2">
           {renderGroup("Daily Workflow", WORKSPACE_ITEMS)}
+          {renderGroup("Scrapers", SCRAPER_ITEMS)}
           {renderGroup("More Tools", TOOLS_ITEMS)}
         </SidebarContent>
 
@@ -178,7 +184,7 @@ export function Nav({ children }: { children: React.ReactNode }) {
         <SidebarRail />
       </Sidebar>
 
-      <SidebarInset className="min-h-[100dvh] bg-background">
+      <SidebarInset className="h-dvh overflow-y-auto bg-background">
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-background/85 px-4 backdrop-blur-md md:px-8">
           <div className="flex items-center gap-2.5">
             <SidebarTrigger className="-ml-1" />
@@ -209,9 +215,9 @@ export function Nav({ children }: { children: React.ReactNode }) {
             </Button>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-8 md:py-8">
+        <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-8 md:py-8">
           {children}
-        </main>
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );

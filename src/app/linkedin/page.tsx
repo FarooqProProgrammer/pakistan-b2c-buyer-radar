@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   Briefcase,
@@ -59,13 +60,22 @@ interface RecentLinkedInLead {
   id: number;
   intentScore: number;
   product: string | null;
+  category?: string | null;
   city: string | null;
+  budgetPkr?: number | null;
+  intentReason?: string;
+  suggestedReply?: string;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
+  contactHandle?: string | null;
   status: string;
   createdAt: string;
   title: string;
+  body?: string;
   url: string;
   authorHandle: string;
   source: string;
+  publishedAt?: string;
 }
 
 const MODE_LABELS: Record<ScrapeMode, string> = {
@@ -438,28 +448,54 @@ export default function LinkedInScraperPage() {
                           )}
                         </div>
                         <CardTitle className="line-clamp-2 text-sm leading-snug">
-                          {lead.title || lead.product || "LinkedIn Lead"}
+                          <Link
+                            href={`/leads/${lead.id}`}
+                            className="hover:underline underline-offset-2"
+                          >
+                            {lead.title || lead.product || "LinkedIn Lead"}
+                          </Link>
                         </CardTitle>
                         <CardDescription className="text-xs">
                           {lead.authorHandle} · {lead.source}
+                          {lead.budgetPkr ? ` · PKR ${lead.budgetPkr.toLocaleString()}` : ""}
                         </CardDescription>
                       </CardHeader>
-                      <CardContent className="pt-0">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 text-xs"
-                          render={
-                            <a
-                              href={lead.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            />
-                          }
-                        >
-                          <ExternalLink className="mr-1 size-3" />
-                          View Source
-                        </Button>
+                      <CardContent className="space-y-3 pt-0">
+                        {lead.body && (
+                          <p className="line-clamp-3 text-xs text-muted-foreground">
+                            {lead.body}
+                          </p>
+                        )}
+                        {lead.intentReason && (
+                          <p className="text-xs text-foreground/80">
+                            <span className="font-medium">Intent:</span> {lead.intentReason}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="default"
+                            className="h-7 text-xs"
+                            render={<Link href={`/leads/${lead.id}`} />}
+                          >
+                            Lead Details
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs"
+                            render={
+                              <a
+                                href={lead.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              />
+                            }
+                          >
+                            <ExternalLink className="mr-1 size-3" />
+                            View Source
+                          </Button>
+                        </div>
                       </CardContent>
                     </Card>
                   ))}

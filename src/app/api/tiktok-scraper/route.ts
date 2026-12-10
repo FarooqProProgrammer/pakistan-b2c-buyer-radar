@@ -47,8 +47,11 @@ export async function POST(req: Request) {
     const body = (await req.json().catch(() => ({}))) as {
       keywords?: string[] | string;
       cities?: string[] | string;
+      maxVideos?: number;
       maxPosts?: number;
       maxComments?: number;
+      maxQueries?: number;
+      headed?: boolean;
       saveToLeads?: boolean;
     };
 
@@ -56,8 +59,10 @@ export async function POST(req: Request) {
     const result = await runTikTokScraper(db, {
       keywords: splitList(body.keywords),
       cities: splitList(body.cities),
-      maxPosts: body.maxPosts,
+      maxVideos: body.maxVideos ?? body.maxPosts,
       maxComments: body.maxComments,
+      maxQueries: body.maxQueries,
+      headed: body.headed,
       saveToLeads: body.saveToLeads ?? true,
     });
 
