@@ -14,6 +14,9 @@ export const PUBLIC_ROUTE_PATTERNS = [
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/access-denied",
+  // Public marketing pages
+  "/welcome",
+  "/pricing",
   // Inngest calls this server-to-server and signs its requests.
   "/api/inngest(.*)",
 ];
