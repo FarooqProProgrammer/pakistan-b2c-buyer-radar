@@ -203,7 +203,7 @@ export default function LeadDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button variant="outline" size="sm" render={<Link href="/" />}>
             <ArrowLeft className="mr-1.5 size-3.5" />
-            Back to Clients
+            Back to Leads
           </Button>
 
           {lead && (

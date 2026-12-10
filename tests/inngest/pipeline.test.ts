@@ -3,6 +3,7 @@ import { createDb } from "@/db";
 import { alertConfigs, jobRuns, leads, rawSignals, watchlists } from "@/db/schema";
 import * as registry from "@/connectors/registry";
 import {
+  computeClusterKey,
   runLeadAlert,
   runSignalScore,
   runWatchlistPoll,
@@ -234,5 +235,20 @@ describe("inngest pipeline helpers", () => {
     expect(okRes).toEqual({ sent: 1, failed: 0 });
     expect(db.select().from(leads).all()[0].alertedAt).not.toBeNull();
     sqlite.close();
+  });
+});
+
+describe("computeClusterKey", () => {
+  it("tells different Urdu titles apart", () => {
+    const phone = computeClusterKey(null, "Lahore", "مجھے فون چاہیے");
+    const laptop = computeClusterKey(null, "Lahore", "لیپ ٹاپ کہاں ملے گا");
+    expect(phone).not.toBe(laptop);
+    expect(computeClusterKey(null, "Lahore", "مجھے فون چاہیے")).toBe(phone);
+  });
+
+  it("keeps the same key for English titles", () => {
+    expect(
+      computeClusterKey("Phone", "Lahore", "Need a phone, under 30k!")
+    ).toBe("phone|lahore|need-a-phone-under-30k");
   });
 });

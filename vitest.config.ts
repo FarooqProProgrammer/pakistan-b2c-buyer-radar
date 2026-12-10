@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    // First imports are slow when every file loads in parallel.
+    testTimeout: 20_000,
   },
   resolve: {
     alias: {

@@ -22,11 +22,11 @@ export function LeadHunterBar({
   onRefresh: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card px-4 py-3">
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <Radio
-            className={`size-4 ${continuous ? "text-primary animate-pulse" : "text-muted-foreground"}`}
+            className={`size-4 ${continuous ? "text-primary" : "text-muted-foreground"}`}
           />
           <p className="text-sm font-medium">YT + Facebook Lead Hunter</p>
           <Badge

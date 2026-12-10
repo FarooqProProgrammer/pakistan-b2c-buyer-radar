@@ -32,7 +32,8 @@ export function computeClusterKey(
   const norm = (s: string) =>
     s
       .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, "")
+      // Any script, so that Urdu titles do not all reduce to nothing.
+      .replace(/[^\p{L}\p{N}\s]/gu, "")
       .trim()
       .split(/\s+/)
       .slice(0, 6)

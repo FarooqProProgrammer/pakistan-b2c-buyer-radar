@@ -59,8 +59,8 @@ export const OPEN_SOURCE_SCRAPERS: ReadonlyArray<OpenSourceScraperDef> = [
     keyStrength:
       "Self-hostable crawler that turns entire websites into Markdown/JSON via one API",
     bestFor: "Full-site indexing & AI agent pipelines",
-    installCmd: "pnpm add @mendable/firecrawl-js",
-    envVarHint: "FIRECRAWL_API_URL or FIRECRAWL_API_KEY",
+    installCmd: "pnpm run firecrawl:up",
+    envVarHint: "FIRECRAWL_API_URL",
     supportsUrlScrape: true,
     defaultTargetHint: "https://www.olx.com.pk/",
   },

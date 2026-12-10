@@ -273,6 +273,59 @@ function initializeTables(sqlite: SqliteAdapter) {
       suggested_followup TEXT NOT NULL DEFAULT '',
       received_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS agent_conversations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL DEFAULT 'New chat',
+      lead_id INTEGER,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS agent_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      conversation_id INTEGER NOT NULL REFERENCES agent_conversations(id) ON DELETE CASCADE,
+      role TEXT NOT NULL,
+      content TEXT NOT NULL,
+      is_error INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS agent_actions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      conversation_id INTEGER NOT NULL REFERENCES agent_conversations(id) ON DELETE CASCADE,
+      message_id INTEGER,
+      tool TEXT NOT NULL,
+      args_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL,
+      summary TEXT NOT NULL DEFAULT '',
+      result_json TEXT,
+      created_at TEXT NOT NULL,
+      decided_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS agent_memories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      content TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS mcp_servers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      transport TEXT NOT NULL DEFAULT 'http',
+      url TEXT NOT NULL DEFAULT '',
+      command TEXT NOT NULL DEFAULT '',
+      args_json TEXT NOT NULL DEFAULT '[]',
+      headers_json TEXT NOT NULL DEFAULT '{}',
+      env_json TEXT NOT NULL DEFAULT '{}',
+      is_enabled INTEGER NOT NULL DEFAULT 1,
+      last_status TEXT NOT NULL DEFAULT 'unknown',
+      last_error TEXT,
+      tools_count INTEGER NOT NULL DEFAULT 0,
+      last_checked_at TEXT,
+      created_at TEXT NOT NULL
+    );
   `);
 
   const leadCols = sqlite.prepare("PRAGMA table_info(leads)").all() as Array<{

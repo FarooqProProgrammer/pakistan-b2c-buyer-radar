@@ -18,6 +18,8 @@
     "li-scraper:test": "py -3 vendor/linkedin-scraper/radar_bridge.py --mode jobs --keywords \"software developer\" --location \"Pakistan\" --limit 5",
     "tt-scraper:install": "py -3 -m pip install -e \"vendor/tokscrape[playwright]\" && py -3 -c \"import os; os.environ['PLAYWRIGHT_BROWSERS_PATH']=os.path.expandvars(r'%LOCALAPPDATA%\\\\ms-playwright'); import subprocess,sys; sys.exit(subprocess.call([sys.executable,'-m','patchright','install','chromium']))\"",
     "tt-scraper:test": "py -3 vendor/tokscrape/radar_bridge.py --keywords laptop --cities Lahore --niches ecommerce --max-videos 1 --max-comments 5 --max-queries 1",
+    "firecrawl:up": "docker compose -f vendor/firecrawl/docker-compose.yaml -f vendor/firecrawl/docker-compose.radar.yaml up -d --build",
+    "firecrawl:down": "docker compose -f vendor/firecrawl/docker-compose.yaml -f vendor/firecrawl/docker-compose.radar.yaml down",
     "find-leads": "tsx --tsconfig tsconfig.json src/modules/social-lead-finder/cli.ts",
     "find-leads:loop": "tsx --tsconfig tsconfig.json src/modules/social-lead-finder/cli.ts --loop --interval 30"
   },
@@ -26,6 +28,7 @@
     "@clerk/nextjs": "^7.12.4",
     "@langchain/core": "^1.5.3",
     "@langchain/openai": "^1.8.7",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@streamdown/cjk": "^1.0.5",
     "@streamdown/code": "^2.0.1",
     "@streamdown/math": "^1.0.4",

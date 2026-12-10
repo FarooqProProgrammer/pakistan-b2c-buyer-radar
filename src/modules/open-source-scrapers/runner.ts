@@ -4,9 +4,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import type { AppDatabase } from "@/db";
-import { rawSignals, watchlists } from "@/db/schema";
+import { rawSignals, signalEvaluations, watchlists } from "@/db/schema";
 import { runSignalScore } from "@/inngest/pipeline";
 import { OPEN_SOURCE_SCRAPERS, type OpenSourceScraperDef } from "./catalog";
+import { crawlWithFirecrawl } from "./firecrawl";
 
 export interface OpenSourceScraperStatus extends OpenSourceScraperDef {
   installed: boolean;
@@ -84,11 +85,7 @@ export async function listOpenSourceScraperStatuses(): Promise<
       installed = true;
     } else if (def.npmPackage && (await hasNodePackage(def.npmPackage))) {
       installed = true;
-    } else if (
-      def.id === "firecrawl" &&
-      (process.env.FIRECRAWL_API_URL?.trim() ||
-        process.env.FIRECRAWL_API_KEY?.trim())
-    ) {
+    } else if (def.id === "firecrawl" && process.env.FIRECRAWL_API_URL?.trim()) {
       installed = true;
     } else if (
       def.id === "social-media-scraper" &&
@@ -196,42 +193,22 @@ export async function runOpenSourceQuickScrape(
   }> = [];
   const errors: string[] = [];
 
-  // Firecrawl API if configured
+  // Self-hosted Firecrawl: crawls the whole site, one item per page
   if (def.id === "firecrawl" && process.env.FIRECRAWL_API_URL?.trim()) {
     try {
-      const apiBase = process.env.FIRECRAWL_API_URL.replace(/\/+$/, "");
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (process.env.FIRECRAWL_API_KEY?.trim()) {
-        headers.Authorization = `Bearer ${process.env.FIRECRAWL_API_KEY.trim()}`;
-      }
-      const res = await fetch(`${apiBase}/v1/scrape`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ url: target, formats: ["markdown"] }),
-      });
-      const json = (await res.json()) as {
-        success?: boolean;
-        data?: { markdown?: string; metadata?: { title?: string } };
-        error?: string;
-      };
-      if (!res.ok || !json.success) {
-        errors.push(json.error || `Firecrawl HTTP ${res.status}`);
-      } else {
-        const md = (json.data?.markdown || "").slice(0, 2500);
+      const { pages, error } = await crawlWithFirecrawl(
+        process.env.FIRECRAWL_API_URL,
+        target
+      );
+      for (const page of pages) {
         const hash = crypto
           .createHash("sha1")
-          .update(target)
+          .update(page.url)
           .digest("hex")
           .slice(0, 14);
-        items.push({
-          externalId: `os_firecrawl_${hash}`,
-          url: target,
-          title: json.data?.metadata?.title || target,
-          body: md,
-        });
+        items.push({ externalId: `os_firecrawl_${hash}`, ...page });
       }
+      if (error) errors.push(error);
     } catch (err) {
       errors.push(err instanceof Error ? err.message : "Firecrawl failed");
     }
@@ -297,7 +274,8 @@ export async function runOpenSourceQuickScrape(
             source: "public_web",
             externalId: item.externalId,
             url: item.url,
-            authorHandle: def.name,
+            // The page's author is unknown. A shared name would merge buyers.
+            authorHandle: "public-web",
             title: item.title,
             body: item.body || item.title,
             publishedAt: new Date().toISOString(),
@@ -307,6 +285,19 @@ export async function runOpenSourceQuickScrape(
         rawSignalId = inserted.id;
         signalsCreated += 1;
       }
+
+      // Scoring a page again would count it as one more duplicate of its lead.
+      const evaluated = db
+        .select({ id: signalEvaluations.id })
+        .from(signalEvaluations)
+        .where(
+          and(
+            eq(signalEvaluations.watchlistId, watchlistId),
+            eq(signalEvaluations.rawSignalId, rawSignalId)
+          )
+        )
+        .get();
+      if (evaluated) continue;
 
       const { leadId } = await runSignalScore(db, { watchlistId, rawSignalId });
       if (leadId) leadsCreated += 1;

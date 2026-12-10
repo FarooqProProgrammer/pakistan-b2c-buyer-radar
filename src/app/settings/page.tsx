@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bell, CheckCircle2, AlertCircle, Gauge, Plus, ShieldBan, Trash2 } from "lucide-react";
+import { Bell, CheckCircle2, AlertCircle, Gauge, Plug, Plus, RefreshCw, ShieldBan, Trash2 } from "lucide-react";
 import type { PaidSearchStatus } from "@/connectors/paid-search";
 import { SOURCE_LABELS } from "@/lib/sources";
 import { Nav } from "@/components/Nav";
@@ -74,6 +74,22 @@ interface SuppressionRow {
   reason: string;
 }
 
+interface McpServerRow {
+  id: number;
+  name: string;
+  transport: string;
+  url: string;
+  command: string;
+  argsJson: string;
+  headersJson: string;
+  envJson: string;
+  isEnabled: boolean;
+  lastStatus: string;
+  lastError: string | null;
+  toolsCount: number;
+  lastCheckedAt: string | null;
+}
+
 export default function SettingsPage() {
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([]);
   const [jobRuns, setJobRuns] = useState<JobRunRow[]>([]);
@@ -98,6 +114,16 @@ export default function SettingsPage() {
   const [rulePattern, setRulePattern] = useState("");
   const [ruleReason, setRuleReason] = useState("");
 
+  const [mcpServers, setMcpServers] = useState<McpServerRow[]>([]);
+  const [mcpName, setMcpName] = useState("");
+  const [mcpTransport, setMcpTransport] = useState<"http" | "sse" | "stdio">("http");
+  const [mcpUrl, setMcpUrl] = useState("");
+  const [mcpCommand, setMcpCommand] = useState("");
+  const [mcpArgs, setMcpArgs] = useState("");
+  const [mcpHeaders, setMcpHeaders] = useState("");
+  const [mcpTestingId, setMcpTestingId] = useState<number | null>(null);
+  const [mcpToolsPreview, setMcpToolsPreview] = useState<Record<number, string[]>>({});
+
   const loadSettings = useCallback(async () => {
     const res = await fetch("/api/settings");
     if (!res.ok) return;
@@ -120,6 +146,12 @@ export default function SettingsPage() {
     if (supRes.ok) {
       const supData = await supRes.json();
       setSuppressions(supData.rules ?? []);
+    }
+
+    const mcpRes = await fetch("/api/mcp-servers");
+    if (mcpRes.ok) {
+      const mcpData = await mcpRes.json();
+      setMcpServers(mcpData.mcpServers ?? []);
     }
 
     const configs = (data.alertConfigs ?? []) as AlertConfigRow[];
@@ -196,6 +228,90 @@ export default function SettingsPage() {
     const res = await fetch(`/api/suppressions?id=${id}`, { method: "DELETE" });
     if (res.ok) {
       setSuppressions((prev) => prev.filter((s) => s.id !== id));
+    }
+  }
+
+  async function handleAddMcpServer(e: React.FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    const payload =
+      mcpTransport === "stdio"
+        ? {
+            name: mcpName.trim(),
+            transport: mcpTransport,
+            command: mcpCommand.trim(),
+            args: mcpArgs.trim(),
+            env: mcpHeaders.trim() || undefined,
+          }
+        : {
+            name: mcpName.trim(),
+            transport: mcpTransport,
+            url: mcpUrl.trim(),
+            headers: mcpHeaders.trim() || undefined,
+          };
+
+    const res = await fetch("/api/mcp-servers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setMcpName("");
+      setMcpUrl("");
+      setMcpCommand("");
+      setMcpArgs("");
+      setMcpHeaders("");
+      setFeedback(`Added MCP server "${data.mcpServer.name}".`);
+      await loadSettings();
+    } else {
+      setFeedback(data.error ?? "Failed to add MCP server.");
+    }
+  }
+
+  async function handleToggleMcpServer(server: McpServerRow, checked: boolean) {
+    const res = await fetch(`/api/mcp-servers/${server.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isEnabled: checked }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setMcpServers((prev) =>
+        prev.map((s) => (s.id === server.id ? data.mcpServer : s))
+      );
+    }
+  }
+
+  async function handleTestMcpServer(id: number) {
+    setMcpTestingId(id);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/mcp-servers/${id}/test`, { method: "POST" });
+      const data = await res.json();
+      if (data.mcpServer) {
+        setMcpServers((prev) =>
+          prev.map((s) => (s.id === id ? data.mcpServer : s))
+        );
+      }
+      if (data.ok) {
+        const names = (data.tools ?? []).map((t: { name: string }) => t.name);
+        setMcpToolsPreview((prev) => ({ ...prev, [id]: names }));
+        setFeedback(
+          `MCP server connected — ${names.length} tool${names.length === 1 ? "" : "s"} discovered.`
+        );
+      } else {
+        setFeedback(data.error ?? "MCP server connection failed.");
+      }
+    } finally {
+      setMcpTestingId(null);
+    }
+  }
+
+  async function handleDeleteMcpServer(id: number) {
+    const res = await fetch(`/api/mcp-servers/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setMcpServers((prev) => prev.filter((s) => s.id !== id));
     }
   }
 
@@ -610,6 +726,221 @@ export default function SettingsPage() {
                         <Trash2 className="size-3" />
                       </button>
                     </Badge>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </section>
+
+        {/* AI Agent MCP Servers */}
+        <section id="mcp" className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Plug className="size-4 text-muted-foreground" />
+            <h2 className="text-sm font-medium text-muted-foreground">
+              AI Agent MCP Servers
+            </h2>
+          </div>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">
+                Connect external MCP servers to the AI Agent
+              </CardTitle>
+              <CardDescription>
+                Add Streamable HTTP, SSE, or local stdio MCP servers. Enabled
+                servers are automatically loaded as tools when chatting with the
+                Platform AI Agent.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form
+                onSubmit={handleAddMcpServer}
+                className="grid gap-3 sm:grid-cols-2"
+              >
+                <div className="space-y-1.5">
+                  <Label htmlFor="mcp-name">Server Name</Label>
+                  <Input
+                    id="mcp-name"
+                    placeholder="e.g. github, notion, crm"
+                    value={mcpName}
+                    onChange={(e) => setMcpName(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="mcp-transport">Transport</Label>
+                  <Select
+                    value={mcpTransport}
+                    onValueChange={(v) =>
+                      setMcpTransport((v as "http" | "sse" | "stdio") || "http")
+                    }
+                  >
+                    <SelectTrigger id="mcp-transport">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="http">Streamable HTTP (http)</SelectItem>
+                      <SelectItem value="sse">Server-Sent Events (sse)</SelectItem>
+                      <SelectItem value="stdio">Local Command (stdio)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {mcpTransport === "stdio" ? (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="mcp-command">Command</Label>
+                      <Input
+                        id="mcp-command"
+                        placeholder="e.g. npx or node"
+                        value={mcpCommand}
+                        onChange={(e) => setMcpCommand(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="mcp-args">Arguments</Label>
+                      <Input
+                        id="mcp-args"
+                        placeholder="e.g. -y @modelcontextprotocol/server-memory"
+                        value={mcpArgs}
+                        onChange={(e) => setMcpArgs(e.target.value)}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="mcp-url">Server URL</Label>
+                    <Input
+                      id="mcp-url"
+                      placeholder="https://example.com/mcp"
+                      value={mcpUrl}
+                      onChange={(e) => setMcpUrl(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="mcp-headers">
+                    {mcpTransport === "stdio"
+                      ? "Environment JSON (optional)"
+                      : "HTTP Headers JSON (optional)"}
+                  </Label>
+                  <Input
+                    id="mcp-headers"
+                    placeholder={
+                      mcpTransport === "stdio"
+                        ? '{"API_KEY": "..."}'
+                        : '{"Authorization": "Bearer ..."}'
+                    }
+                    value={mcpHeaders}
+                    onChange={(e) => setMcpHeaders(e.target.value)}
+                    className="font-mono text-xs"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <Button type="submit">
+                    <Plus className="mr-1.5 size-4" />
+                    Add MCP Server
+                  </Button>
+                </div>
+              </form>
+
+              {mcpServers.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No MCP servers configured yet.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {mcpServers.map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-sm">{s.name}</span>
+                          <Badge variant="secondary" className="font-mono text-[10px]">
+                            {s.transport}
+                          </Badge>
+                          <Badge
+                            variant={
+                              s.lastStatus === "connected"
+                                ? "default"
+                                : s.lastStatus === "error"
+                                  ? "destructive"
+                                  : "secondary"
+                            }
+                            className="text-[10px]"
+                          >
+                            {s.lastStatus === "connected"
+                              ? `connected (${s.toolsCount} tools)`
+                              : s.lastStatus === "error"
+                                ? "error"
+                                : "untested"}
+                          </Badge>
+                        </div>
+                        <p className="truncate font-mono text-xs text-muted-foreground">
+                          {s.transport === "stdio"
+                            ? `${s.command} ${(() => {
+                                try {
+                                  return (JSON.parse(s.argsJson) as string[]).join(" ");
+                                } catch {
+                                  return "";
+                                }
+                              })()}`
+                            : s.url}
+                        </p>
+                        {s.lastError && (
+                          <p className="text-xs text-destructive">{s.lastError}</p>
+                        )}
+                        {mcpToolsPreview[s.id]?.length ? (
+                          <div className="flex flex-wrap gap-1 pt-1">
+                            {mcpToolsPreview[s.id].map((toolName) => (
+                              <Badge
+                                key={toolName}
+                                variant="outline"
+                                className="font-mono text-[10px]"
+                              >
+                                {toolName}
+                              </Badge>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Switch
+                          checked={s.isEnabled}
+                          onCheckedChange={(checked) =>
+                            handleToggleMcpServer(s, checked)
+                          }
+                          aria-label={`Toggle ${s.name}`}
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={mcpTestingId === s.id}
+                          onClick={() => handleTestMcpServer(s.id)}
+                        >
+                          <RefreshCw
+                            className={`mr-1.5 size-3.5 ${
+                              mcpTestingId === s.id ? "animate-spin" : ""
+                            }`}
+                          />
+                          Test
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          onClick={() => handleDeleteMcpServer(s.id)}
+                          aria-label={`Delete ${s.name}`}
+                        >
+                          <Trash2 className="size-4 text-muted-foreground hover:text-destructive" />
+                        </Button>
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}

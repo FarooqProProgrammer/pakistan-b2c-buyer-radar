@@ -320,6 +320,28 @@ export type Supplier = typeof suppliers.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 
+export const mcpServers = sqliteTable("mcp_servers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  transport: text("transport").notNull().default("http"), // http | sse | stdio
+  url: text("url").notNull().default(""),
+  command: text("command").notNull().default(""),
+  argsJson: text("args_json").notNull().default("[]"),
+  headersJson: text("headers_json").notNull().default("{}"),
+  envJson: text("env_json").notNull().default("{}"),
+  isEnabled: integer("is_enabled", { mode: "boolean" }).notNull().default(true),
+  lastStatus: text("last_status").notNull().default("unknown"), // unknown | connected | error
+  lastError: text("last_error"),
+  toolsCount: integer("tools_count").notNull().default(0),
+  lastCheckedAt: text("last_checked_at"),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export type McpServer = typeof mcpServers.$inferSelect;
+export type NewMcpServer = typeof mcpServers.$inferInsert;
+
 export type Watchlist = typeof watchlists.$inferSelect;
 export type NewWatchlist = typeof watchlists.$inferInsert;
 export type RawSignal = typeof rawSignals.$inferSelect;
@@ -346,3 +368,43 @@ export type OutboxMessage = typeof outboxMessages.$inferSelect;
 export type NewOutboxMessage = typeof outboxMessages.$inferInsert;
 export type OutreachReply = typeof outreachReplies.$inferSelect;
 export type NewOutreachReply = typeof outreachReplies.$inferInsert;
+
+export const agentConversations = sqliteTable("agent_conversations", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  title: text("title").notNull().default("New chat"),
+  leadId: integer("lead_id"),
+  createdAt: text("created_at").notNull().$defaultFn(() => new Date().toISOString()),
+  updatedAt: text("updated_at").notNull().$defaultFn(() => new Date().toISOString()),
+});
+
+export const agentMessages = sqliteTable("agent_messages", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  conversationId: integer("conversation_id")
+    .notNull()
+    .references(() => agentConversations.id, { onDelete: "cascade" }),
+  role: text("role").notNull(), // user | assistant
+  content: text("content").notNull(),
+  isError: integer("is_error", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull().$defaultFn(() => new Date().toISOString()),
+});
+
+export const agentActions = sqliteTable("agent_actions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  conversationId: integer("conversation_id")
+    .notNull()
+    .references(() => agentConversations.id, { onDelete: "cascade" }),
+  messageId: integer("message_id"),
+  tool: text("tool").notNull(),
+  argsJson: text("args_json").notNull().default("{}"),
+  status: text("status").notNull(), // pending | approved | rejected | done | failed
+  summary: text("summary").notNull().default(""),
+  resultJson: text("result_json"),
+  createdAt: text("created_at").notNull().$defaultFn(() => new Date().toISOString()),
+  decidedAt: text("decided_at"),
+});
+
+export const agentMemories = sqliteTable("agent_memories", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  content: text("content").notNull(),
+  createdAt: text("created_at").notNull().$defaultFn(() => new Date().toISOString()),
+});

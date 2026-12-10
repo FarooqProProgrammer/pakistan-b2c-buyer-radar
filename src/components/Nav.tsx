@@ -2,13 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import {
   BarChart3,
   Bot,
+  ChevronDown,
   Inbox,
   Linkedin,
   ListFilter,
+  type LucideIcon,
   MessageSquareText,
+  MessagesSquare,
+  MoreHorizontal,
   Music2,
   Plug,
   Plus,
@@ -19,6 +24,7 @@ import {
   Swords,
   TrendingUp,
 } from "lucide-react";
+import { isMorePath, MORE_ITEMS, PRIMARY_ITEMS } from "@/components/nav-items";
 import { Button } from "@/components/ui/button";
 import { AgentDrawer } from "@/components/AgentDrawer";
 import { UserMenu } from "@/components/UserMenu";
@@ -26,10 +32,8 @@ import { Separator } from "@/components/ui/separator";
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -40,79 +44,55 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 
-const WORKSPACE_ITEMS = [
-  { href: "/", label: "Clients", icon: Inbox, section: "Daily Workflow" },
-  { href: "/watchlists", label: "Scan & Niches", icon: ListFilter, section: "Daily Workflow" },
-  { href: "/today", label: "Today (Sellbird)", icon: Sparkles, section: "Sellbird Outbound" },
-  { href: "/outbound", label: "Outbound Queue", icon: Send, section: "Sellbird Outbound" },
-  { href: "/numbers", label: "Numbers", icon: TrendingUp, section: "Sellbird Outbound" },
-  { href: "/settings", label: "Setup & Sources", icon: Plug, section: "Daily Workflow" },
-] as const;
+const ICONS: Record<string, LucideIcon> = {
+  "/": Inbox,
+  "/agent": MessagesSquare,
+  "/today": Sparkles,
+  "/outbound": Send,
+  "/watchlists": ListFilter,
+  "/analytics": BarChart3,
+  "/settings": Plug,
+  "/numbers": TrendingUp,
+  "/scrapers": Bot,
+  "/tiktok": Music2,
+  "/linkedin": Linkedin,
+  "/signals": Radio,
+  "/competitors": Swords,
+  "/stores": Store,
+  "/templates": MessageSquareText,
+};
 
-const SCRAPER_ITEMS = [
-  { href: "/scrapers", label: "All Scrapers", icon: Bot, section: "Scrapers" },
-  { href: "/tiktok", label: "TikTok Scraper", icon: Music2, section: "Scrapers" },
-  { href: "/linkedin", label: "LinkedIn Scraper", icon: Linkedin, section: "Scrapers" },
-] as const;
-
-const TOOLS_ITEMS = [
-  { href: "/signals", label: "Raw Signals", icon: Radio, section: "More Tools" },
-  { href: "/analytics", label: "Analytics", icon: BarChart3, section: "More Tools" },
-  { href: "/competitors", label: "Competitor Radar", icon: Swords, section: "More Tools" },
-  { href: "/stores", label: "Store Blueprints", icon: Store, section: "More Tools" },
-  { href: "/templates", label: "Reply Templates", icon: MessageSquareText, section: "More Tools" },
-] as const;
-
-const ALL_ITEMS = [...WORKSPACE_ITEMS, ...SCRAPER_ITEMS, ...TOOLS_ITEMS];
+const ALL_ITEMS = [...PRIMARY_ITEMS, ...MORE_ITEMS];
 
 export function Nav({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const current = ALL_ITEMS.find((i) => i.href === pathname);
+  const [moreClicked, setMoreClicked] = useState(false);
+  const moreOpen = moreClicked || isMorePath(pathname);
 
-  const renderGroup = (
-    label: string,
-    items: ReadonlyArray<(typeof ALL_ITEMS)[number]>
-  ) => (
-    <SidebarGroup className="px-2.5 py-1.5">
-      <SidebarGroupLabel className="px-2 text-[10px] font-semibold tracking-[0.09em] uppercase text-muted-foreground/70">
-        {label}
-      </SidebarGroupLabel>
-      <SidebarGroupContent>
-        <SidebarMenu className="gap-0.5">
-          {items.map((item) => {
-            const Icon = item.icon;
-            const active = pathname === item.href;
-            return (
-              <SidebarMenuItem key={item.href}>
-                <SidebarMenuButton
-                  isActive={active}
-                  tooltip={item.label}
-                  className={
-                    active
-                      ? "relative h-9 rounded-lg bg-primary/[0.08] px-2.5 font-medium text-primary transition-all duration-150 before:absolute before:top-1.5 before:bottom-1.5 before:left-0 before:w-[2.5px] before:rounded-full before:bg-primary hover:bg-primary/[0.11] hover:text-primary active:scale-[0.98]"
-                      : "group/item h-9 rounded-lg px-2.5 text-muted-foreground transition-all duration-150 hover:bg-muted/70 hover:text-foreground active:scale-[0.98]"
-                  }
-                  render={<Link href={item.href} />}
-                >
-                  <Icon
-                    className={
-                      active
-                        ? "size-4 shrink-0 text-primary"
-                        : "size-4 shrink-0 text-muted-foreground/80 transition-colors group-hover/item:text-foreground"
-                    }
-                    strokeWidth={1.65}
-                  />
-                  <span className="truncate text-[13px] tracking-[-0.01em]">
-                    {item.label}
-                  </span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            );
-          })}
-        </SidebarMenu>
-      </SidebarGroupContent>
-    </SidebarGroup>
-  );
+  const renderItem = (item: { href: string; label: string }, nested = false) => {
+    const Icon = ICONS[item.href];
+    const active = pathname === item.href;
+    return (
+      <SidebarMenuItem key={item.href}>
+        <SidebarMenuButton
+          isActive={active}
+          tooltip={item.label}
+          className={`h-9 rounded-lg px-2.5 ${
+            nested ? "pl-5 group-data-[collapsible=icon]:pl-2" : ""
+          } ${
+            active
+              ? "bg-primary/[0.08] font-medium text-primary hover:bg-primary/[0.11] hover:text-primary"
+              : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+          }`}
+          render={<Link href={item.href} />}
+        >
+          <Icon className="size-4 shrink-0" strokeWidth={1.65} />
+          <span className="truncate text-[13px]">{item.label}</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    );
+  };
 
   return (
     <SidebarProvider>
@@ -157,31 +137,31 @@ export function Nav({ children }: { children: React.ReactNode }) {
 
         <div className="mx-3 h-px bg-border/60" />
 
-        <SidebarContent className="py-2">
-          {renderGroup("Daily Workflow", WORKSPACE_ITEMS)}
-          {renderGroup("Scrapers", SCRAPER_ITEMS)}
-          {renderGroup("More Tools", TOOLS_ITEMS)}
+        <SidebarContent className="py-2 group-data-[collapsible=icon]:overflow-y-auto">
+          <SidebarGroup className="px-2.5 py-1.5">
+            <SidebarGroupContent>
+              <SidebarMenu className="gap-0.5">
+                {PRIMARY_ITEMS.map((item) => renderItem(item))}
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    tooltip="More"
+                    aria-expanded={moreOpen}
+                    onClick={() => setMoreClicked((v) => !v)}
+                    className="h-9 rounded-lg px-2.5 text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                  >
+                    <MoreHorizontal className="size-4 shrink-0" strokeWidth={1.65} />
+                    <span className="truncate text-[13px]">More</span>
+                    <ChevronDown
+                      className={`ml-auto size-3.5 group-data-[collapsible=icon]:hidden ${moreOpen ? "rotate-180" : ""}`}
+                    />
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                {moreOpen && MORE_ITEMS.map((item) => renderItem(item, true))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
         </SidebarContent>
 
-        <SidebarFooter className="border-t border-border/60 p-3 group-data-[collapsible=icon]:hidden">
-          <div className="flex items-center justify-between rounded-lg border border-border/60 bg-background/70 px-2.5 py-2">
-            <div className="flex items-center gap-2">
-              <span className="relative flex size-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-50" />
-                <span className="relative inline-flex size-2 rounded-full bg-emerald-600" />
-              </span>
-              <span className="text-[11px] font-medium text-foreground/85">
-                Inngest Worker
-              </span>
-            </div>
-            <span className="font-mono text-[10px] text-muted-foreground">
-              :8288
-            </span>
-          </div>
-          <p className="mt-2 px-0.5 text-[10px] text-muted-foreground/75">
-            Human-in-the-loop outreach
-          </p>
-        </SidebarFooter>
         <SidebarRail />
       </Sidebar>
 
@@ -190,17 +170,9 @@ export function Nav({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2.5">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="h-4" />
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="hidden text-muted-foreground sm:inline">
-                {current?.section ?? "Workspace"}
-              </span>
-              <span className="hidden text-muted-foreground/50 sm:inline">
-                /
-              </span>
-              <span className="font-medium tracking-tight text-foreground">
-                {current?.label ?? "Pakistan B2C Buyer Radar"}
-              </span>
-            </div>
+            <span className="text-xs font-medium tracking-tight text-foreground">
+              {current?.label ?? "Pakistan B2C Buyer Radar"}
+            </span>
           </div>
 
           <div className="flex items-center gap-2">

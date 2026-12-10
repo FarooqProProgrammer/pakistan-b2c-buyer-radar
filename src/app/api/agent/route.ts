@@ -1,88 +1,84 @@
 import { NextResponse } from "next/server";
+import { createModel } from "@/ai/model";
+import { runAgent } from "@/ai/runner";
+import { createChat, getChat } from "@/ai/store";
 import { getDb } from "@/db";
-import { runPlatformAgent } from "@/ai/platform-agent";
 
-type HistoryItem = { role: "user" | "assistant"; content: string };
+const READ_ONLY = new Set([
+  "get_platform_summary",
+  "list_top_leads",
+  "browse_webpage",
+  "browser_search",
+  "deep_research",
+  "remember_fact",
+]);
 
+/**
+ * Starts a run, or carries one on when `message` is left out after approvals.
+ * Streams one event per step, then whether the run changed any data.
+ */
 export async function POST(req: Request) {
-  try {
-    const body = await req.json();
-    const message = String(body?.message ?? "").trim();
-    const model = body?.model ? String(body.model).trim() : undefined;
-    const history = (Array.isArray(body?.history) ? body.history : []) as HistoryItem[];
-    const stream = Boolean(body?.stream);
-
-    if (!message) {
-      return NextResponse.json(
-        { error: "message is required" },
-        { status: 400 }
-      );
-    }
-
-    const db = getDb();
-
-    if (!stream) {
-      const result = await runPlatformAgent(db, { message, model, history });
-      return NextResponse.json(result);
-    }
-
-    const encoder = new TextEncoder();
-    const readable = new ReadableStream({
-      async start(controller) {
-        const send = (payload: Record<string, unknown>) => {
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify(payload)}\n\n`)
-          );
-        };
-
-        try {
-          if (req.signal.aborted) {
-            send({ type: "error", error: "Aborted" });
-            return;
-          }
-
-          send({ type: "status", phase: "thinking", label: "Thinking…" });
-          send({
-            type: "status",
-            phase: "tools",
-            label: "Running platform tools…",
-          });
-
-          const result = await runPlatformAgent(db, {
-            message,
-            model,
-            history,
-          });
-
-          if (req.signal.aborted) {
-            send({ type: "error", error: "Aborted" });
-            return;
-          }
-
-          send({ type: "result", ...result });
-        } catch (err) {
-          send({
-            type: "error",
-            error:
-              err instanceof Error ? err.message : "Agent execution failed",
-          });
-        } finally {
-          controller.close();
-        }
-      },
-    });
-
-    return new Response(readable, {
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        Connection: "keep-alive",
-      },
-    });
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Agent execution failed" },
-      { status: 500 }
-    );
+  const body = await req.json().catch(() => null);
+  const message = String(body?.message ?? "").trim();
+  const requested = Number(body?.chatId) || null;
+  if (!message && !requested) {
+    return NextResponse.json({ error: "message is required" }, { status: 400 });
   }
+
+  const db = getDb();
+  const existing = requested ? getChat(db, requested) : null;
+  if (requested && !existing && !message) {
+    return NextResponse.json({ error: "Chat not found" }, { status: 404 });
+  }
+  const chatId = existing?.id ?? createChat(db, "New chat", Number(body?.leadId) || undefined).id;
+
+  const stop = new AbortController();
+  req.signal.addEventListener("abort", () => stop.abort());
+  const encoder = new TextEncoder();
+
+  const readable = new ReadableStream({
+    async start(controller) {
+      const send = (payload: object) => {
+        // The browser may already be gone; the run still saves what it did.
+        if (!stop.signal.aborted) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+        }
+      };
+      let mutated = false;
+      let cleanup = async () => {};
+
+      send({ type: "chat", chatId });
+      try {
+        const created = await createModel(db, String(body?.model ?? ""));
+        if (created) cleanup = created.cleanup;
+        await runAgent(
+          db,
+          { chatId, message: message || undefined, model: created?.model ?? null, signal: stop.signal },
+          (event) => {
+            if (event.type === "step" && event.action.status === "done") {
+              mutated ||= !READ_ONLY.has(event.action.tool);
+            }
+            if (event.type !== "done") send(event);
+          }
+        );
+        send({ type: "result", chatId, mutated });
+      } catch (err) {
+        send({ type: "error", error: err instanceof Error ? err.message : "Agent execution failed" });
+      } finally {
+        await cleanup();
+        if (!stop.signal.aborted) controller.close();
+      }
+    },
+    cancel() {
+      stop.abort();
+    },
+  });
+
+  return new Response(readable, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+    },
+  });
 }

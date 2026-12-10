@@ -1,6 +1,7 @@
 import { chromium, type Browser } from "playwright-core";
 import { extractContactInfo } from "@/ai/intent-scorer";
 import { parseBingWebHtml } from "@/connectors/public-web";
+import { isPublicUrl } from "@/lib/url-guard";
 
 export interface BrowsePageResult {
   url: string;
@@ -49,11 +50,27 @@ async function launchBrowser(): Promise<Browser | null> {
   return null;
 }
 
+/** Follows redirects by hand, so that every hop is checked before it is requested. */
+async function publicAddress(url: string): Promise<string> {
+  let current = url;
+  for (let hop = 0; hop < 6; hop++) {
+    if (!(await isPublicUrl(current))) {
+      throw new Error(`${current} is not a public web address`);
+    }
+    const res = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
+    await res.body?.cancel();
+    const location = res.headers.get("location");
+    if (res.status < 300 || res.status >= 400 || !location) return current;
+    current = new URL(location, current).href;
+  }
+  throw new Error(`Too many redirects from ${url}`);
+}
+
 export async function browseWebpage(
   rawUrl: string,
   options?: { scroll?: boolean }
 ): Promise<BrowsePageResult> {
-  const url = rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`;
+  const url = await publicAddress(rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`);
   const browser = await launchBrowser();
 
   if (browser) {
@@ -63,7 +80,13 @@ export async function browseWebpage(
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       });
       const page = await context.newPage();
+      await page.route("**/*", async (route) =>
+        (await isPublicUrl(route.request().url())) ? route.continue() : route.abort()
+      );
       await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15_000 });
+      if (!(await isPublicUrl(page.url()))) {
+        throw new Error("The page redirected to a private address");
+      }
       await page.waitForTimeout(800);
 
       if (options?.scroll) {
@@ -103,6 +126,7 @@ export async function browseWebpage(
 
   // Lightweight HTTP fallback if no local Chrome/Edge binary is available
   const res = await fetch(url, {
+    redirect: "error",
     headers: {
       "User-Agent":
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",

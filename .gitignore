@@ -24,3 +24,5 @@ vendor/tokscrape/.venv/
 vendor/tokscrape/**/__pycache__/
 vendor/tokscrape/**/*.pyc
 vendor/tokscrape/.pytest_cache/
+
+vendor/firecrawl/.env

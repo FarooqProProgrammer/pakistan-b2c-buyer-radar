@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, gte } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { campaigns, outboxMessages, prospects } from "@/db/schema";
-import { sendOutreachEmail } from "@/lib/sellbird/mailer";
+import { approveOutboxDraft } from "@/lib/sellbird/outbox";
 
 export async function GET() {
   const db = getDb();
@@ -78,76 +78,14 @@ export async function POST(req: Request) {
   }
 
   if (action === "approve") {
-    const campaign = db
-      .select()
-      .from(campaigns)
-      .where(eq(campaigns.id, existing.campaignId))
-      .get();
-    const prospect = db
-      .select()
-      .from(prospects)
-      .where(eq(prospects.id, existing.prospectId))
-      .get();
-
-    const todayStart = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
-    const sentToday = db
-      .select({ id: outboxMessages.id })
-      .from(outboxMessages)
-      .where(
-        and(
-          eq(outboxMessages.campaignId, existing.campaignId),
-          eq(outboxMessages.status, "sent"),
-          gte(outboxMessages.sentAt, todayStart)
-        )
-      )
-      .all().length;
-
-    if (campaign && sentToday >= campaign.dailyLimit) {
-      return NextResponse.json(
-        { error: `Daily send limit (${campaign.dailyLimit}) reached for this campaign` },
-        { status: 429 }
-      );
-    }
-
-    const subject = String(payload?.subject ?? existing.subject).trim();
-    const body = String(payload?.body ?? existing.body).trim();
-
-    if (!prospect?.email) {
-      const updated = db
-        .update(outboxMessages)
-        .set({ subject, body, status: "approved" })
-        .where(eq(outboxMessages.id, id))
-        .returning()
-        .get();
-      return NextResponse.json({ item: updated, mode: "dry_run" });
-    }
-
-    const sendRes = await sendOutreachEmail({
-      to: prospect.email,
-      subject,
-      body,
+    const result = await approveOutboxDraft(db, id, {
+      subject: payload?.subject,
+      body: payload?.body,
     });
-
-    const nextStatus = sendRes.sent
-      ? "sent"
-      : sendRes.mode === "dry_run"
-        ? "approved"
-        : "failed";
-
-    const updated = db
-      .update(outboxMessages)
-      .set({
-        subject,
-        body,
-        status: nextStatus,
-        sentAt: sendRes.sent ? new Date().toISOString() : null,
-        errorMessage: sendRes.error ?? null,
-      })
-      .where(eq(outboxMessages.id, id))
-      .returning()
-      .get();
-
-    return NextResponse.json({ item: updated, mode: sendRes.mode });
+    if ("error" in result) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+    return NextResponse.json(result);
   }
 
   return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
