@@ -6,20 +6,26 @@ import { zernioConnector } from "./zernio";
 import { publicWebConnector } from "./public-web";
 import { pakwheelsConnector } from "./pakwheels";
 import { facebookPublicConnector } from "./facebook-public";
+import { facebookGroupsConnector } from "./facebook-groups";
 import { instagramPublicConnector } from "./instagram-public";
 import { xPublicConnector } from "./x-public";
 import { olxPkConnector } from "./olx-pk";
 import { darazPkConnector } from "./daraz-pk";
+import { linkedinPublicConnector } from "./linkedin-public";
+import { upworkPublicConnector } from "./upwork-public";
 
 const CONNECTORS: Record<SourceName, SourceConnector> = {
   reddit: redditConnector,
   public_web: publicWebConnector,
   pakwheels: pakwheelsConnector,
   facebook_public: facebookPublicConnector,
+  facebook_groups: facebookGroupsConnector,
   instagram_public: instagramPublicConnector,
   x_public: xPublicConnector,
   olx_pk: olxPkConnector,
   daraz_pk: darazPkConnector,
+  linkedin_public: linkedinPublicConnector,
+  upwork_public: upworkPublicConnector,
   serpapi: serpapiConnector,
   youtube: youtubeConnector,
   zernio: zernioConnector,

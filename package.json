@@ -9,7 +9,9 @@
     "lint": "next lint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "inngest:dev": "inngest-cli dev -u http://localhost:3000/api/inngest"
+    "inngest:dev": "inngest-cli dev -u http://localhost:3000/api/inngest",
+    "fb-scraper:install": "npm install --prefix vendor/facebook-public-group-scraper && npx --prefix vendor/facebook-public-group-scraper playwright install chromium",
+    "fb-scraper:run": "npm run start:no-proxy --prefix vendor/facebook-public-group-scraper"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -28,6 +30,7 @@
     "lucide-react": "^0.483.0",
     "nanoid": "^6.0.2",
     "next": "^16.5.1",
+    "playwright-core": "^1.65.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "shadcn": "^4.24.1",

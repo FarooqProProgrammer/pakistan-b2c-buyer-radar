@@ -1,4 +1,9 @@
 import { parseBingWebHtml, parseDuckDuckGoHtml } from "./public-web";
+import {
+  configuredPaidProviders,
+  paidSearchEnabledFor,
+  runPaidSearch,
+} from "./paid-search";
 import type {
   ConnectorFetchResult,
   RawSignalInput,
@@ -52,8 +57,26 @@ export async function runFreeSiteSearch(params: {
   defaultAuthor: string;
   keywords: string[];
   cities: string[];
+  /** Overrides the default buyer phrasing, e.g. "(hiring OR \"looking for\")". */
+  intentClause?: string;
+  /**
+   * Overrides the location part of the query. Pass "" for no location filter
+   * (e.g. Upwork clients are global). Default: cities, else "Pakistan".
+   */
+  locationClause?: string;
+  /** Bing News RSS returns publisher links, not site results. Default true. */
+  useNewsFallback?: boolean;
 }): Promise<ConnectorFetchResult> {
-  const { source, siteClause, defaultAuthor, keywords, cities } = params;
+  const {
+    source,
+    siteClause,
+    defaultAuthor,
+    keywords,
+    cities,
+    intentClause = "(looking OR need OR buy OR chahiye OR price)",
+    locationClause,
+    useNewsFallback = true,
+  } = params;
   const cleaned = keywords.map((k) => k.trim()).filter(Boolean);
   if (cleaned.length === 0) {
     return { status: "skipped", signals: [], reason: "No keywords provided" };
@@ -64,18 +87,63 @@ export async function runFreeSiteSearch(params: {
     .map((k) => `"${k}"`)
     .join(" OR ");
   const cityClause =
-    cities.length > 0
-      ? ` ${cities.slice(0, 2).join(" OR ")}`
-      : " Pakistan";
+    locationClause !== undefined
+      ? locationClause
+        ? ` ${locationClause}`
+        : ""
+      : cities.length > 0
+        ? ` ${cities.slice(0, 2).join(" OR ")}`
+        : " Pakistan";
 
-  const strictQuery = `(${siteClause}) (${keywordClause}) (looking OR need OR buy OR chahiye OR price)${cityClause}`;
+  const strictQuery = `(${siteClause}) (${keywordClause}) ${intentClause}${cityClause}`;
   const broadQuery = `(${siteClause}) (${keywordClause})${cityClause}`;
+
+  const allowedDomains = Array.from(
+    new Set(
+      [...siteClause.matchAll(/site:([^\s)]+)/gi)].map((m) =>
+        m[1].toLowerCase()
+      )
+    )
+  );
+  const matchesSiteClause = (url: string): boolean => {
+    if (allowedDomains.length === 0) return true;
+    try {
+      const host = new URL(url).hostname.toLowerCase();
+      return allowedDomains.some((d) => host === d || host.endsWith(`.${d}`));
+    } catch {
+      return false;
+    }
+  };
 
   const collected = new Map<string, RawSignalInput>();
   let anySuccess = false;
   let lastError = "";
 
-  for (const q of [strictQuery, broadQuery]) {
+  // 0. Free-tier search APIs (Serper, Brave, ...) when keys are set and this
+  // source is allowed to use them. One query only, to protect the quota.
+  if (paidSearchEnabledFor(source) && configuredPaidProviders().length > 0) {
+    const paid = await runPaidSearch(strictQuery, allowedDomains);
+    if (paid.provider) {
+      anySuccess = true;
+      for (const h of paid.hits) {
+        if (!matchesSiteClause(h.url)) continue;
+        collected.set(h.url, {
+          source,
+          externalId: h.url,
+          url: h.url,
+          authorHandle: defaultAuthor,
+          title: h.title,
+          body: h.snippet,
+          publishedAt: h.publishedAt,
+        });
+      }
+    } else if (paid.error) {
+      lastError = paid.error;
+    }
+  }
+
+  // Free scraping only when paid search did not already give enough results.
+  for (const q of collected.size >= 3 ? [] : [strictQuery, broadQuery]) {
     if (q === broadQuery && collected.size >= 3) break;
 
     // 1. Free DuckDuckGo HTML search
@@ -106,23 +174,6 @@ export async function runFreeSiteSearch(params: {
       lastError = err instanceof Error ? err.message : "DuckDuckGo fetch failed";
     }
   }
-
-  const allowedDomains = Array.from(
-    new Set(
-      [...siteClause.matchAll(/site:([^\s)]+)/gi)].map((m) =>
-        m[1].toLowerCase()
-      )
-    )
-  );
-  const matchesSiteClause = (url: string): boolean => {
-    if (allowedDomains.length === 0) return true;
-    try {
-      const host = new URL(url).hostname.toLowerCase();
-      return allowedDomains.some((d) => host === d || host.endsWith(`.${d}`));
-    } catch {
-      return false;
-    }
-  };
 
   // 2. Free Bing Web Search fallback/supplement if DDG was blocked or returned few results
   if (collected.size < 3) {
@@ -155,7 +206,7 @@ export async function runFreeSiteSearch(params: {
   }
 
   // 3. Free Bing News RSS fallback/supplement if still few results
-  if (collected.size < 3) {
+  if (useNewsFallback && collected.size < 3) {
     try {
       const rssUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(
         broadQuery

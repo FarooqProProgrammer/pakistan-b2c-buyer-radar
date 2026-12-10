@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bell, CheckCircle2, AlertCircle, Plus, ShieldBan, Trash2 } from "lucide-react";
+import { Bell, CheckCircle2, AlertCircle, Gauge, Plus, ShieldBan, Trash2 } from "lucide-react";
+import type { PaidSearchStatus } from "@/connectors/paid-search";
+import { SOURCE_LABELS } from "@/lib/sources";
 import { Nav } from "@/components/Nav";
 import { PageHeader } from "@/components/PageHeader";
 import {
@@ -73,6 +75,7 @@ interface SuppressionRow {
 export default function SettingsPage() {
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([]);
   const [jobRuns, setJobRuns] = useState<JobRunRow[]>([]);
+  const [paidSearch, setPaidSearch] = useState<PaidSearchStatus | null>(null);
   const [inngestMode, setInngestMode] = useState<string>("inline_fallback");
   const [leadStats, setLeadStats] = useState<LeadStats>({
     bySource: [],
@@ -98,6 +101,7 @@ export default function SettingsPage() {
     const data = await res.json();
     setConnectors(data.connectors ?? []);
     setJobRuns(data.jobRuns ?? []);
+    setPaidSearch(data.paidSearch ?? null);
     if (data.inngestMode) setInngestMode(data.inngestMode);
     if (data.leadStats) setLeadStats(data.leadStats);
 
@@ -277,6 +281,121 @@ export default function SettingsPage() {
             ))}
           </div>
         </section>
+
+        {/* Free-tier search API status */}
+        {paidSearch && (
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Gauge className="size-4 text-muted-foreground" />
+                <h2 className="text-sm font-medium text-muted-foreground">
+                  Search API quota (free tiers)
+                </h2>
+              </div>
+              <Badge variant="secondary" className="font-mono text-[11px]">
+                Cap: {paidSearch.dailyLimit} calls / provider / day
+              </Badge>
+            </div>
+            <Card>
+              <CardContent className="space-y-4 pt-6">
+                {!paidSearch.providers.some((p) => p.configured) && (
+                  <p className="text-xs text-muted-foreground">
+                    No search API key is set, so LinkedIn and Upwork use free
+                    scraping only. Add <span className="font-mono">SERPER_API_KEY</span>{" "}
+                    (or Brave / Tavily / Google CSE) to <span className="font-mono">.env</span>{" "}
+                    and restart for more reliable results.
+                  </p>
+                )}
+                <div className="space-y-3">
+                  {paidSearch.providers.map((p) => {
+                    const pct = Math.min(
+                      100,
+                      Math.round((p.usedToday / Math.max(1, p.dailyLimit)) * 100)
+                    );
+                    return (
+                      <div key={p.name} className="space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-medium">{p.label}</span>
+                            {p.order !== null && (
+                              <span className="font-mono text-[11px] text-muted-foreground">
+                                #{p.order} in fallback order
+                              </span>
+                            )}
+                          </div>
+                          <Badge
+                            variant={p.configured ? "default" : "secondary"}
+                            className="gap-1"
+                          >
+                            {p.configured ? (
+                              <>
+                                <CheckCircle2 className="size-3" />
+                                Key set
+                              </>
+                            ) : (
+                              <>
+                                <AlertCircle className="size-3" />
+                                No key
+                              </>
+                            )}
+                          </Badge>
+                        </div>
+                        {p.configured && (
+                          <>
+                            <div
+                              className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                              role="progressbar"
+                              aria-valuenow={p.usedToday}
+                              aria-valuemin={0}
+                              aria-valuemax={p.dailyLimit}
+                              aria-label={`${p.label} calls used today`}
+                            >
+                              <div
+                                className={`h-full rounded-full ${pct >= 90 ? "bg-destructive" : "bg-primary"}`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+                              <span className="tabular-nums">
+                                {p.usedToday} / {p.dailyLimit} calls today
+                              </span>
+                              <span>
+                                {p.lastError
+                                  ? `Last error: ${p.lastError}`
+                                  : p.lastUsedAt
+                                    ? `Last used ${new Date(p.lastUsedAt).toLocaleString()}`
+                                    : "Not used yet"}
+                              </span>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 border-t pt-3 text-xs text-muted-foreground">
+                  <span>Paid search enabled for:</span>
+                  {paidSearch.enabledSources.length === 0 ? (
+                    <span>no sources</span>
+                  ) : paidSearch.enabledSources.includes("*") ? (
+                    <Badge variant="secondary">All site-search sources</Badge>
+                  ) : (
+                    paidSearch.enabledSources.map((s) => (
+                      <Badge key={s} variant="secondary">
+                        {SOURCE_LABELS[s] ?? s}
+                      </Badge>
+                    ))
+                  )}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Counts reset on server restart and are a safety cap, not your
+                  provider&apos;s real balance. Check each provider&apos;s dashboard
+                  for the actual monthly quota.
+                </p>
+              </CardContent>
+            </Card>
+          </section>
+        )}
 
         {/* Alert Channels */}
         <section className="space-y-3">

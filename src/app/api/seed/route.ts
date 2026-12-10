@@ -125,7 +125,7 @@ const ECOMMERCE_WATCHLISTS = [
       "landing page",
     ],
     cities: [],
-    sources: ["reddit", "facebook_public", "x_public", "public_web", "olx_pk"],
+    sources: ["linkedin_public", "upwork_public", "reddit", "facebook_public", "x_public", "public_web", "olx_pk"],
     minIntentScore: 60,
   },
   {
@@ -140,7 +140,7 @@ const ECOMMERCE_WATCHLISTS = [
       "app banwani",
     ],
     cities: [],
-    sources: ["reddit", "facebook_public", "x_public", "public_web", "olx_pk"],
+    sources: ["linkedin_public", "upwork_public", "reddit", "facebook_public", "x_public", "public_web", "olx_pk"],
     minIntentScore: 60,
   },
   {
@@ -156,7 +156,7 @@ const ECOMMERCE_WATCHLISTS = [
       "ai chatbot",
     ],
     cities: [],
-    sources: ["reddit", "facebook_public", "x_public", "public_web"],
+    sources: ["linkedin_public", "upwork_public", "reddit", "facebook_public", "x_public", "public_web"],
     minIntentScore: 60,
   },
 ];

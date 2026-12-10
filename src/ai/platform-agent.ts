@@ -24,11 +24,25 @@ import { readTargetWebsite } from "@/lib/sellbird/website-reader";
 import { verifyEmail } from "@/lib/sellbird/email-verifier";
 import { personalizeOutreach } from "./sellbird-skills";
 import { sendOutreachEmail } from "@/lib/sellbird/mailer";
+import {
+  browseWebpage,
+  browserSearch,
+  deepResearch,
+} from "@/lib/agent-browser";
+
+export interface AgentToolItem {
+  id: string;
+  label: string;
+  meta?: string;
+  href?: string;
+}
 
 export interface AgentToolTrace {
   tool: string;
   args: Record<string, unknown>;
   summary: string;
+  href?: string;
+  items?: AgentToolItem[];
 }
 
 export interface AgentResponse {
@@ -36,6 +50,104 @@ export interface AgentResponse {
   toolCalls: AgentToolTrace[];
   provider: "langchain" | "local_router";
   mutated: boolean;
+}
+
+function toolHref(name: string): string | undefined {
+  switch (name) {
+    case "list_top_leads":
+    case "update_lead_status":
+      return "/";
+    case "scan_watchlists":
+    case "create_watchlist":
+      return "/watchlists";
+    case "draft_sellbird_outreach":
+    case "approve_outbox_draft":
+      return "/outbound";
+    case "get_platform_summary":
+      return "/today";
+    default:
+      return undefined;
+  }
+}
+
+function toolItems(name: string, data: unknown): AgentToolItem[] | undefined {
+  if (name === "list_top_leads" && Array.isArray(data)) {
+    return data.slice(0, 8).map((row) => {
+      const r = row as {
+        id: number;
+        product: string | null;
+        title?: string;
+        city: string | null;
+        intentScore: number;
+        budgetPkr: number | null;
+      };
+      const meta = [
+        r.city,
+        r.intentScore != null ? `score ${r.intentScore}` : null,
+        r.budgetPkr != null ? `PKR ${r.budgetPkr}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      return {
+        id: String(r.id),
+        label: r.product || r.title?.slice(0, 72) || `Lead #${r.id}`,
+        meta: meta || undefined,
+        href: "/",
+      };
+    });
+  }
+
+  if (name === "get_platform_summary" && data && typeof data === "object") {
+    const d = data as Record<string, number>;
+    return [
+      {
+        id: "watchlists",
+        label: `${d.activeWatchlists ?? 0} active watchlists`,
+        href: "/watchlists",
+      },
+      {
+        id: "leads",
+        label: `${d.qualifiedLeads ?? 0} buyer leads`,
+        href: "/",
+      },
+      {
+        id: "outbox",
+        label: `${d.pendingOutboxApprovals ?? 0} pending drafts`,
+        href: "/outbound",
+      },
+    ];
+  }
+
+  if (name === "scan_watchlists" && data && typeof data === "object") {
+    const d = data as {
+      scannedWatchlists?: number;
+      totalSignals?: number;
+      totalLeads?: number;
+    };
+    return [
+      {
+        id: "scan",
+        label: `${d.scannedWatchlists ?? 0} scanned · ${d.totalSignals ?? 0} signals · ${d.totalLeads ?? 0} leads`,
+        href: "/",
+      },
+    ];
+  }
+
+  return undefined;
+}
+
+function makeTrace(
+  name: string,
+  args: Record<string, unknown>,
+  res: { data: unknown; summary: string }
+): AgentToolTrace {
+  return {
+    tool: name,
+    args,
+    summary: res.summary,
+    href: toolHref(name),
+    items: toolItems(name, res.data),
+  };
 }
 
 export async function executeAgentTool(
@@ -338,6 +450,57 @@ export async function executeAgentTool(
       };
     }
 
+    case "browse_webpage": {
+      const url = String(args.url ?? "").trim();
+      if (!url) {
+        return {
+          data: { error: "url is required" },
+          summary: "Missing URL",
+          mutated: false,
+        };
+      }
+      const page = await browseWebpage(url, { scroll: Boolean(args.scroll) });
+      return {
+        data: page,
+        summary: `Browsed ${page.title || url} (${page.engine})`,
+        mutated: false,
+      };
+    }
+
+    case "browser_search": {
+      const query = String(args.query ?? "").trim();
+      if (!query) {
+        return {
+          data: { error: "query is required" },
+          summary: "Missing search query",
+          mutated: false,
+        };
+      }
+      const results = await browserSearch(query, Number(args.maxResults ?? 6));
+      return {
+        data: results,
+        summary: `Found ${results.length} live results for "${query}"`,
+        mutated: false,
+      };
+    }
+
+    case "deep_research": {
+      const topic = String(args.topic ?? "").trim();
+      if (!topic) {
+        return {
+          data: { error: "topic is required" },
+          summary: "Missing research topic",
+          mutated: false,
+        };
+      }
+      const report = await deepResearch(topic, Number(args.maxPages ?? 3));
+      return {
+        data: report,
+        summary: `Researched ${report.pagesVisited.length} pages, ${report.discoveredContacts.length} contacts found`,
+        mutated: false,
+      };
+    }
+
     default:
       return {
         data: { error: `Unknown tool: ${name}` },
@@ -355,7 +518,7 @@ function buildLangChainTools(
   const wrap = async (name: string, args: Record<string, unknown>) => {
     const res = await executeAgentTool(db, name, args);
     if (res.mutated) onMutated();
-    traces.push({ tool: name, args, summary: res.summary });
+    traces.push(makeTrace(name, args, res));
     return JSON.stringify(res.data);
   };
 
@@ -421,6 +584,33 @@ function buildLangChainTools(
         outboxId: z.number(),
       }),
     }),
+    tool(async (args) => wrap("browse_webpage", args), {
+      name: "browse_webpage",
+      description:
+        "Open a URL in a real headless browser, render JS, and extract page text, links, and contact info (phone/email/handle).",
+      schema: z.object({
+        url: z.string(),
+        scroll: z.boolean().optional(),
+      }),
+    }),
+    tool(async (args) => wrap("browser_search", args), {
+      name: "browser_search",
+      description:
+        "Search the live web in real time for buyers, companies, forums, or product discussions.",
+      schema: z.object({
+        query: z.string(),
+        maxResults: z.number().optional(),
+      }),
+    }),
+    tool(async (args) => wrap("deep_research", args), {
+      name: "deep_research",
+      description:
+        "Perform multi-page deep research on a topic: searches the web, opens top pages in a real browser, and extracts contacts & insights.",
+      schema: z.object({
+        topic: z.string(),
+        maxPages: z.number().optional(),
+      }),
+    }),
   ];
 }
 
@@ -431,9 +621,37 @@ async function runLocalRouter(
   const lower = message.toLowerCase();
   const traces: AgentToolTrace[] = [];
 
+  if (/\b(research|browse|search web|deep research)\b/.test(lower)) {
+    const topic = message
+      .replace(/\b(deep\s+research|research|browse|search\s+web)\b/gi, "")
+      .trim() || "Pakistan ecommerce buyer intent";
+    const res = await executeAgentTool(db, "deep_research", {
+      topic,
+      maxPages: 2,
+    });
+    traces.push(makeTrace("deep_research", { topic, maxPages: 2 }, res));
+    const report = res.data as {
+      pagesVisited: Array<{ url: string; title: string }>;
+      discoveredContacts: Array<{
+        url: string;
+        phone: string | null;
+        email: string | null;
+      }>;
+    };
+    const pagesText = report.pagesVisited
+      .map((p) => `• ${p.title || p.url} (${p.url})`)
+      .join("\n");
+    return {
+      reply: `Deep research complete for "${topic}" (${res.summary}):\n${pagesText || "No pages reachable."}`,
+      toolCalls: traces,
+      provider: "local_router",
+      mutated: false,
+    };
+  }
+
   if (/\b(scan|poll|fetch|scrape)\b/.test(lower)) {
     const res = await executeAgentTool(db, "scan_watchlists", {});
-    traces.push({ tool: "scan_watchlists", args: {}, summary: res.summary });
+    traces.push(makeTrace("scan_watchlists", {}, res));
     return {
       reply: `Done — ${res.summary}. Refreshing your dashboard now.`,
       toolCalls: traces,
@@ -444,11 +662,7 @@ async function runLocalRouter(
 
   if (/\b(lead|leads|client|clients|top|best)\b/.test(lower)) {
     const res = await executeAgentTool(db, "list_top_leads", { limit: 5 });
-    traces.push({
-      tool: "list_top_leads",
-      args: { limit: 5 },
-      summary: res.summary,
-    });
+    traces.push(makeTrace("list_top_leads", { limit: 5 }, res));
     const rows = res.data as Array<{
       id: number;
       intentScore: number;
@@ -479,11 +693,7 @@ async function runLocalRouter(
     const res = await executeAgentTool(db, "draft_sellbird_outreach", {
       companyName,
     });
-    traces.push({
-      tool: "draft_sellbird_outreach",
-      args: { companyName },
-      summary: res.summary,
-    });
+    traces.push(makeTrace("draft_sellbird_outreach", { companyName }, res));
     return {
       reply: `Queued Sellbird draft: ${res.summary}. Review it on /outbound.`,
       toolCalls: traces,
@@ -496,11 +706,7 @@ async function runLocalRouter(
   if (approveMatch) {
     const outboxId = Number(approveMatch[1]);
     const res = await executeAgentTool(db, "approve_outbox_draft", { outboxId });
-    traces.push({
-      tool: "approve_outbox_draft",
-      args: { outboxId },
-      summary: res.summary,
-    });
+    traces.push(makeTrace("approve_outbox_draft", { outboxId }, res));
     return {
       reply: `Updated Outbox #${outboxId}: ${res.summary}.`,
       toolCalls: traces,
@@ -510,11 +716,7 @@ async function runLocalRouter(
   }
 
   const res = await executeAgentTool(db, "get_platform_summary", {});
-  traces.push({
-    tool: "get_platform_summary",
-    args: {},
-    summary: res.summary,
-  });
+  traces.push(makeTrace("get_platform_summary", {}, res));
   const d = res.data as {
     activeWatchlists: number;
     qualifiedLeads: number;
@@ -600,11 +802,7 @@ export async function runPlatformAgent(
         const parsedArgs = (tc.args ?? {}) as Record<string, unknown>;
         const result = await executeAgentTool(db, tc.name, parsedArgs);
         if (result.mutated) mutated = true;
-        traces.push({
-          tool: tc.name,
-          args: parsedArgs,
-          summary: result.summary,
-        });
+        traces.push(makeTrace(tc.name, parsedArgs, result));
         messages.push(
           new ToolMessage({
             tool_call_id: tc.id ?? tc.name,

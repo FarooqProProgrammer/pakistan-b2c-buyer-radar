@@ -3,10 +3,13 @@ export type SourceName =
   | "public_web"
   | "pakwheels"
   | "facebook_public"
+  | "facebook_groups"
   | "instagram_public"
   | "x_public"
   | "olx_pk"
   | "daraz_pk"
+  | "linkedin_public"
+  | "upwork_public"
   | "serpapi"
   | "youtube"
   | "zernio";

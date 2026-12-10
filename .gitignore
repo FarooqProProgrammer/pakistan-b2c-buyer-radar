@@ -9,3 +9,8 @@ data/
 *.db-wal
 next-env.d.ts
 tsconfig.tsbuildinfo
+
+# Vendored Ridy Facebook scraper runtime artifacts
+vendor/facebook-public-group-scraper/node_modules/vendor/facebook-public-group-scraper/output/
+vendor/facebook-public-group-scraper/.env
+

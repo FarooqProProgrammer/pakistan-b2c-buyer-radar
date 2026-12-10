@@ -172,9 +172,14 @@ describe("connector registry & optional connectors", () => {
       "x_public",
       "olx_pk",
       "daraz_pk",
+      "linkedin_public",
+      "upwork_public",
     ] as const) {
       expect(statuses.find((s) => s.name === name)?.configured).toBe(true);
     }
+    expect(statuses.find((s) => s.name === "facebook_groups")?.configured).toBe(
+      false
+    );
     expect(statuses.find((s) => s.name === "serpapi")?.configured).toBe(false);
   });
 
@@ -394,6 +399,89 @@ describe("connector registry & optional connectors", () => {
     } finally {
       process.env.X_BEARER_TOKEN = prevBearer;
     }
+  });
+
+  it("upwork_public keeps only job posts, tags them Hiring, and uses no location filter", async () => {
+    const ddgHtml = `
+      <div class="result">
+        <a class="result__a" href="https://www.upwork.com/jobs/~01abc123">Flutter App Developer for Marketplace - Upwork</a>
+        <a class="result__snippet">Looking for an experienced Flutter developer to build our app.</a>
+      </div>
+      <div class="result">
+        <a class="result__a" href="https://www.upwork.com/freelance-jobs/flutter/">Flutter Jobs - Upwork</a>
+        <a class="result__snippet">Browse Flutter jobs</a>
+      </div>
+      <div class="result">
+        <a class="result__a" href="https://www.upwork.com/freelancers/~01xyz">Ali K - Flutter Developer</a>
+        <a class="result__snippet">Freelancer profile</a>
+      </div>
+    `;
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({ ok: true, text: async () => ddgHtml });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await getConnector("upwork_public").fetchSignals({
+      keywords: ["flutter developer"],
+      cities: ["Lahore"],
+    });
+
+    expect(res.status).toBe("success");
+    expect(res.signals).toHaveLength(1);
+    expect(res.signals[0]).toMatchObject({
+      source: "upwork_public",
+      url: "https://www.upwork.com/jobs/~01abc123",
+      authorHandle: "upwork-client",
+      title: "Hiring: Flutter App Developer for Marketplace",
+    });
+    const firstQuery = decodeURIComponent(String(fetchMock.mock.calls[0][0]));
+    expect(firstQuery).toContain("site:upwork.com");
+    expect(firstQuery).not.toContain("Lahore");
+    expect(firstQuery).not.toContain("Pakistan");
+  });
+
+  it("linkedin_public keeps posts only (no profiles or employee job ads) and extracts the author", async () => {
+    const ddgHtml = `
+      <div class="result">
+        <a class="result__a" href="https://www.linkedin.com/posts/sara-khan_looking-for-a-react-native-developer-activity-7001-abcd">Looking for a React Native developer | LinkedIn</a>
+        <a class="result__snippet">We need a React Native developer for our fintech app in Lahore.</a>
+      </div>
+      <div class="result">
+        <a class="result__a" href="https://www.linkedin.com/in/some-developer">Some Developer | LinkedIn</a>
+        <a class="result__snippet">Profile</a>
+      </div>
+      <div class="result">
+        <a class="result__a" href="https://www.linkedin.com/jobs/view/12345">Software Engineer at Acme</a>
+        <a class="result__snippet">Full-time job</a>
+      </div>
+    `;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: true, text: async () => ddgHtml })
+    );
+
+    const res = await getConnector("linkedin_public").fetchSignals({
+      keywords: ["react native"],
+      cities: [],
+    });
+
+    expect(res.status).toBe("success");
+    expect(res.signals).toHaveLength(1);
+    expect(res.signals[0]).toMatchObject({
+      source: "linkedin_public",
+      authorHandle: "linkedin:sara-khan",
+      title: "Looking for a React Native developer",
+    });
+  });
+
+  it("upwork_public and linkedin_public skip when keywords are empty", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    for (const name of ["upwork_public", "linkedin_public"] as const) {
+      const res = await getConnector(name).fetchSignals({ keywords: [" "], cities: [] });
+      expect(res.status).toBe("skipped");
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("zernio skips when ZERNIO_API_KEY is missing and parses comments when set", async () => {
