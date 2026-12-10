@@ -1,0 +1,5 @@
+# Radar override: the API has no authentication, so publish it on this machine only.
+services:
+  api:
+    ports: !override
+      - "127.0.0.1:3002:3002"
