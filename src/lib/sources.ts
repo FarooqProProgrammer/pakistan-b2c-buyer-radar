@@ -1,0 +1,23 @@
+import type { SourceName } from "@/connectors/types";
+
+export const SOURCE_OPTIONS: ReadonlyArray<{
+  id: SourceName;
+  label: string;
+  shortLabel: string;
+}> = [
+  { id: "zernio", label: "Zernio Social Inbox (TikTok / IG / FB / X)", shortLabel: "Zernio Inbox" },
+  { id: "daraz_pk", label: "Daraz.pk Buyer Intent (Free)", shortLabel: "Daraz.pk" },
+  { id: "facebook_public", label: "Facebook Public Posts & Groups (Free)", shortLabel: "Facebook Public" },
+  { id: "instagram_public", label: "Instagram Public Posts & Reels (Free)", shortLabel: "Instagram Public" },
+  { id: "olx_pk", label: "OLX Pakistan Wanted Posts (Free)", shortLabel: "OLX Pakistan" },
+  { id: "x_public", label: "X / Twitter Public PK Posts (Free)", shortLabel: "X / Twitter Public" },
+  { id: "reddit", label: "Reddit (Pakistan Subreddits)", shortLabel: "Reddit PK" },
+  { id: "public_web", label: "Open-Source Web Scraper (Bing / DDG PK)", shortLabel: "Open Web Scraper" },
+  { id: "pakwheels", label: "PakWheels Forums (Open-Source)", shortLabel: "PakWheels Forums" },
+  { id: "serpapi", label: "SerpAPI (Google Indexed Posts)", shortLabel: "SerpAPI" },
+  { id: "youtube", label: "YouTube PK Comments", shortLabel: "YouTube PK" },
+];
+
+export const SOURCE_LABELS: Record<string, string> = Object.fromEntries(
+  SOURCE_OPTIONS.map((s) => [s.id, s.shortLabel])
+);

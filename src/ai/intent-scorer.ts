@@ -51,6 +51,30 @@ const SELLER_PATTERNS = [
   /\b(dastiyab hai|stock available|available hain|order karein|rabta karein|inbox karein)\b/i,
 ];
 
+// Software / web / mobile-app client demand (someone who wants to HIRE a developer).
+const DEV_TERMS =
+  "(?:web ?developer|website|web ?site|web ?app|mobile app|android app|ios app|app developer|software developer|software house|developer|web designer|ecommerce store|e-commerce store|shopify|woocommerce|wordpress|react native|flutter|mvp|landing page|erp|crm|pos system)";
+
+const DEV_BUYER_PATTERNS = [
+  new RegExp(
+    `\\b(need|needs|looking for|looking to hire|want|wanted|hire|hiring|require|required|seeking|recommend|suggest)\\b[^.\\n]{0,40}\\b${DEV_TERMS}\\b`,
+    "i"
+  ),
+  new RegExp(
+    `\\b${DEV_TERMS}\\b[^.\\n]{0,30}\\b(banwani|banwana|banani|banana|banvana|banwa do|develop karwani|chahiye|chahie|chahiye hai|kon bana|kaun bana|batao|suggest karein|recommend karein)\\b`,
+    "i"
+  ),
+  /\b(kisi ko pata|koi acha|koi achi|koi achha)\b[^.\n]{0,30}\b(developer|software house|web designer|website|app)\b/i,
+];
+
+const DEV_SELLER_PATTERNS = [
+  /\b(we offer|we provide|we build|we develop|our services|hire us|hire me|i am a (?:web|app|freelance|full ?stack)|freelancer available|available for (?:work|projects|hire)|my portfolio|our portfolio|contact us for|dm for (?:web|app|development)|services offered|web development services|app development services|software house in)\b/i,
+];
+
+export function isDevServicesContext(text: string): boolean {
+  return new RegExp(`\\b${DEV_TERMS}\\b`, "i").test(text);
+}
+
 export function extractCity(text: string): string | null {
   const lower = text.toLowerCase();
   for (const city of PAKISTAN_CITIES) {
@@ -59,6 +83,38 @@ export function extractCity(text: string): string | null {
     }
   }
   return null;
+}
+
+export function extractContactInfo(text: string): {
+  contactPhone: string | null;
+  contactEmail: string | null;
+  contactHandle: string | null;
+} {
+  const emailMatch = text.match(
+    /\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/
+  );
+  const contactEmail = emailMatch ? emailMatch[0].toLowerCase() : null;
+
+  const phoneMatch = text.match(
+    /(?:\+?92[\s-]?|0)3\d{2}[\s-]?\d{7}\b|wa\.me\/(923\d{9})\b/i
+  );
+  let contactPhone: string | null = null;
+  if (phoneMatch) {
+    const raw = (phoneMatch[1] ?? phoneMatch[0]).replace(/[\s-]/g, "");
+    if (raw.startsWith("03")) {
+      contactPhone = `+92${raw.slice(1)}`;
+    } else if (raw.startsWith("92")) {
+      contactPhone = `+${raw}`;
+    } else {
+      contactPhone = raw;
+    }
+  }
+
+  const withoutEmails = contactEmail ? text.replace(emailMatch![0], " ") : text;
+  const handleMatch = withoutEmails.match(/(?:^|\s)(@[a-zA-Z0-9._]{3,30})\b/);
+  const contactHandle = handleMatch ? handleMatch[1] : null;
+
+  return { contactPhone, contactEmail, contactHandle };
 }
 
 export function extractBudgetPkr(text: string): number | null {
@@ -108,13 +164,20 @@ function heuristicScore(
       combined.toLowerCase().includes(kw.toLowerCase())
     ) ?? null;
 
+  const devHits = DEV_BUYER_PATTERNS.filter((p) => p.test(combined)).length;
+  const isDev = devHits > 0;
+
   let sellerHits = 0;
   for (const pat of SELLER_PATTERNS) {
     if (pat.test(combined)) sellerHits++;
   }
+  for (const pat of DEV_SELLER_PATTERNS) {
+    if (pat.test(combined)) sellerHits++;
+  }
 
-  let buyerHits = 0;
+  let buyerHits = devHits;
   for (const pat of BUYER_PATTERNS) {
+    // Generic "best/recommend" phrasing must not count for dev posts twice.
     if (pat.test(combined)) buyerHits++;
   }
 
@@ -152,7 +215,13 @@ function heuristicScore(
     : "";
   const urlNote = brandProfile?.storeUrl ? ` Details: ${brandProfile.storeUrl}` : "";
 
-  const rawReply = isBuyer
+  const devLabel =
+    matchedKeyword ?? (combined.match(new RegExp(DEV_TERMS, "i"))?.[0] ?? "your project");
+  const rawReply = isBuyer && isDev
+    ? brandProfile?.tone === "Roman Urdu"
+      ? `Assalam-o-Alaikum!${storeTag} ${devLabel} pe hum kaam karte hain. Apni requirement share karein, free consultation aur quote de dein ge.${urlNote}`
+      : `Assalam-o-Alaikum! Saw you're looking for ${devLabel}.${storeTag} Happy to share relevant work and a quick quote if you send your requirements.${urlNote}`
+    : isBuyer
     ? brandProfile?.tone === "Roman Urdu"
       ? `Walaikum Assalam!${storeTag} ${productLabel}${cityNote} ke liye verified stock available hai (${codNote}).${guarantee}${urlNote}`
       : `Assalam-o-Alaikum! Saw you're looking for ${productLabel}${cityNote}.${storeTag} We have verified options with ${codNote}.${guarantee}${urlNote}`
@@ -163,11 +232,11 @@ function heuristicScore(
     isBuyer,
     intentScore: score,
     extractedProduct: matchedKeyword,
-    extractedCategory: null,
+    extractedCategory: isDev ? "software_services" : null,
     extractedCity,
     budgetPkr,
     intentReason: isBuyer
-      ? `Detected buyer-intent phrasing${cityNote}${budgetPkr ? ` with PKR ${budgetPkr.toLocaleString()} budget` : ""}.`
+      ? `Detected ${isDev ? "software/web/app client" : "buyer"}-intent phrasing${cityNote}${budgetPkr ? ` with PKR ${budgetPkr.toLocaleString()} budget` : ""}.`
       : "No clear buyer-intent request detected.",
     suggestedReply,
   };
@@ -184,7 +253,7 @@ export async function scoreBuyerIntent(
   }
 
   const baseUrl =
-    process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1";
+    process.env.OPENAI_BASE_URL?.trim() || "http://127.0.0.1:3425/v1";
   const model = process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
 
   try {
@@ -202,7 +271,7 @@ export async function scoreBuyerIntent(
           {
             role: "system",
             content:
-              "You classify Pakistani B2C social posts (English & Roman Urdu) for genuine buyer intent. Reject sellers/spammers. Return strict JSON with keys: isBuyer (boolean), intentScore (0-100 integer), extractedProduct (string|null), extractedCategory (string|null), extractedCity (string|null), budgetPkr (integer|null), intentReason (string), suggestedReply (string).",
+              "You classify Pakistani social posts (English & Roman Urdu) for genuine buyer intent. Two lead types count: (1) people wanting to buy a physical product (set extractedCategory to null or the product category), and (2) people wanting to HIRE a developer / software house for a website, web app, mobile app, Shopify/WooCommerce store or custom software (set extractedCategory to \"software_services\"). Reject sellers, freelancers advertising their own services, and spammers. Return strict JSON with keys: isBuyer (boolean), intentScore (0-100 integer), extractedProduct (string|null), extractedCategory (string|null), extractedCity (string|null), budgetPkr (integer|null), intentReason (string), suggestedReply (string).",
           },
           {
             role: "user",

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Nav } from "@/components/Nav";
+import { PageHeader } from "@/components/PageHeader";
 import {
   Card,
   CardContent,
@@ -45,6 +46,7 @@ const SOURCE_OPTIONS = [
   { id: "instagram_public", label: "Instagram Public Posts & Reels (Free)" },
   { id: "x_public", label: "X / Twitter Public PK Posts (Free)" },
   { id: "olx_pk", label: "OLX Pakistan Wanted Posts (Free)" },
+  { id: "daraz_pk", label: "Daraz.pk Q&A & Reviews (Free)" },
   { id: "serpapi", label: "SerpAPI (Google Indexed Posts)" },
   { id: "youtube", label: "YouTube PK Comments" },
 ] as const;
@@ -203,33 +205,32 @@ export default function WatchlistsPage() {
   return (
     <Nav>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Watchlists</h1>
-            <p className="text-sm text-muted-foreground">
-              Define product keywords, Pakistani cities, and open-source/API
-              sources to monitor
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Badge
-              variant={inngestMode === "inngest" ? "default" : "secondary"}
-            >
-              {inngestMode === "inngest"
-                ? "Inngest Worker Connected"
-                : "Inline Mode"}
-            </Badge>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={loadWatchlists}
-              disabled={syncing}
-            >
-              <RefreshCw className="mr-1.5 size-3.5" />
-              {syncing ? "Syncing..." : "Sync Status"}
-            </Button>
-          </div>
-        </div>
+        <PageHeader
+          title="Watchlists"
+          description="Define product keywords, Pakistani cities, and open-source or API sources to monitor"
+          actions={
+            <>
+              <Badge
+                variant={inngestMode === "inngest" ? "default" : "secondary"}
+                className="font-mono text-[11px]"
+              >
+                {inngestMode === "inngest"
+                  ? "Inngest Worker Live"
+                  : "Inline Mode"}
+              </Badge>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={loadWatchlists}
+                disabled={syncing}
+                className="active:scale-[0.98]"
+              >
+                <RefreshCw className="mr-1.5 size-3.5" />
+                {syncing ? "Syncing..." : "Sync Status"}
+              </Button>
+            </>
+          }
+        />
 
         {pollMessage && (
           <Card>

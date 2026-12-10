@@ -171,6 +171,7 @@ describe("connector registry & optional connectors", () => {
       "instagram_public",
       "x_public",
       "olx_pk",
+      "daraz_pk",
     ] as const) {
       expect(statuses.find((s) => s.name === name)?.configured).toBe(true);
     }
@@ -263,5 +264,184 @@ describe("connector registry & optional connectors", () => {
     expect(res.signals).toHaveLength(2);
     expect(res.signals[0].body).toBe("");
     expect(res.signals[1].body).toBe("Second Snippet");
+  });
+
+  it("daraz_pk fetches catalog items and buyer reviews (AC-2)", async () => {
+    const catalogJson = {
+      mods: {
+        listItems: [
+          {
+            itemId: "471599443",
+            name: "T900 Smart Watch",
+            itemUrl: "//www.daraz.pk/products/t900-i471599443.html",
+            priceShow: "Rs. 1,260",
+            sellerName: "MT TRADE ZONE",
+            location: "Punjab",
+          },
+        ],
+      },
+    };
+    const reviewJson = {
+      success: true,
+      model: {
+        items: [
+          {
+            reviewRateId: 85379790699443,
+            buyerName: "ali_k",
+            reviewContent: "Looking for original strap and earbuds in Lahore",
+            boughtDate: "05 Nov 2026",
+            itemTitle: "T900 Smart Watch",
+            itemUrl: "https://www.daraz.pk/products/t900-i471599443.html",
+            skuInfo: "Color:Black",
+            rating: 4,
+          },
+        ],
+      },
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => catalogJson })
+      .mockResolvedValueOnce({ ok: true, json: async () => reviewJson });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await getConnector("daraz_pk").fetchSignals({
+      keywords: ["smartwatch"],
+      cities: ["Lahore"],
+    });
+
+    expect(res.status).toBe("success");
+    expect(res.signals).toHaveLength(1);
+    expect(res.signals[0]).toMatchObject({
+      source: "daraz_pk",
+      externalId: "daraz_rev_85379790699443",
+      authorHandle: "ali_k",
+      url: "https://www.daraz.pk/products/t900-i471599443.html",
+    });
+  });
+
+  it("daraz_pk skips when keywords are empty (AC-3)", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await getConnector("daraz_pk").fetchSignals({
+      keywords: ["  ", ""],
+      cities: ["Karachi"],
+    });
+
+    expect(res).toEqual({
+      status: "skipped",
+      signals: [],
+      reason: "No keywords provided",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("daraz_pk returns error when all upstream fetches fail (AC-4)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new Error("Network timeout"))
+    );
+
+    const res = await getConnector("daraz_pk").fetchSignals({
+      keywords: ["solar inverter"],
+      cities: [],
+    });
+
+    expect(res.status).toBe("error");
+    expect(res.signals).toEqual([]);
+    expect(res.reason).toBeTruthy();
+  });
+
+  it("x_public uses X API v2 recent search when X_BEARER_TOKEN is set", async () => {
+    const prevBearer = process.env.X_BEARER_TOKEN;
+    process.env.X_BEARER_TOKEN = "x-bearer-test";
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: [
+          {
+            id: "1890001",
+            author_id: "u1",
+            text: "Looking to buy a smartwatch in Karachi under 6k",
+            created_at: "2026-12-10T05:00:00.000Z",
+          },
+        ],
+        includes: {
+          users: [{ id: "u1", username: "zain_pk" }],
+        },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const res = await getConnector("x_public").fetchSignals({
+        keywords: ["smartwatch"],
+        cities: ["Karachi"],
+      });
+      expect(res.status).toBe("success");
+      expect(res.signals).toHaveLength(1);
+      expect(res.signals[0]).toMatchObject({
+        source: "x_public",
+        externalId: "x_1890001",
+        authorHandle: "@zain_pk",
+        url: "https://x.com/zain_pk/status/1890001",
+      });
+      expect(fetchMock.mock.calls[0][0]).toContain(
+        "https://api.x.com/2/tweets/search/recent"
+      );
+    } finally {
+      process.env.X_BEARER_TOKEN = prevBearer;
+    }
+  });
+
+  it("zernio skips when ZERNIO_API_KEY is missing and parses comments when set", async () => {
+    const prevKey = process.env.ZERNIO_API_KEY;
+    delete process.env.ZERNIO_API_KEY;
+
+    const skipped = await getConnector("zernio").fetchSignals({
+      keywords: ["smartwatch"],
+      cities: [],
+    });
+    expect(skipped.status).toBe("skipped");
+
+    process.env.ZERNIO_API_KEY = "sk_test_zernio";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          data: [
+            {
+              _id: "c_101",
+              platform: "tiktok",
+              text: "Price kya hai? Lahore me COD milega?",
+              authorUsername: "sana_pk",
+              postTitle: "T900 Smartwatch Unboxing",
+              postUrl: "https://www.tiktok.com/@farooq.ayub/video/123",
+              createdAt: "2026-12-10T06:00:00.000Z",
+            },
+          ],
+        }),
+      })
+    );
+
+    try {
+      const res = await getConnector("zernio").fetchSignals({
+        keywords: ["smartwatch"],
+        cities: [],
+      });
+      expect(res.status).toBe("success");
+      expect(res.signals).toHaveLength(1);
+      expect(res.signals[0]).toMatchObject({
+        source: "zernio",
+        externalId: "zernio_c_101",
+        authorHandle: "@sana_pk",
+        body: "Price kya hai? Lahore me COD milega?",
+      });
+    } finally {
+      process.env.ZERNIO_API_KEY = prevKey;
+    }
   });
 });

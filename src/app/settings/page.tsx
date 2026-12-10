@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Bell, CheckCircle2, AlertCircle, Plus, ShieldBan, Trash2 } from "lucide-react";
 import { Nav } from "@/components/Nav";
+import { PageHeader } from "@/components/PageHeader";
 import {
   Card,
   CardContent,
@@ -212,15 +213,20 @@ export default function SettingsPage() {
   return (
     <Nav>
       <div className="space-y-8">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Sources & Alerts
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Monitor open-source and optional API connectors, alert channels,
-            and background job runs.
-          </p>
-        </div>
+        <PageHeader
+          title="Sources & Alerts"
+          description="Monitor open-source and optional API connectors, alert channels, and background job runs"
+          actions={
+            <Badge
+              variant={inngestMode === "inngest" ? "default" : "secondary"}
+              className="font-mono text-[11px]"
+            >
+              {inngestMode === "inngest"
+                ? "Inngest Cron Active"
+                : "Inline Fallback Mode"}
+            </Badge>
+          }
+        />
 
         {/* Connectors Grid (Mobbin Rox / LangChain Integrations style) */}
         <section className="space-y-3">

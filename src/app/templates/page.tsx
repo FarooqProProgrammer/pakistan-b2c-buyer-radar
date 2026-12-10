@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Plus, Trash2 } from "lucide-react";
 import { Nav } from "@/components/Nav";
+import { PageHeader } from "@/components/PageHeader";
 import {
   Card,
   CardContent,
@@ -86,15 +87,10 @@ export default function TemplatesPage() {
   return (
     <Nav>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Reply Templates
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Reusable English and Roman Urdu outreach scripts for manual B2C
-            replies
-          </p>
-        </div>
+        <PageHeader
+          title="Reply Templates"
+          description="Reusable English and Roman Urdu outreach scripts for manual B2C replies"
+        />
 
         <div className="grid gap-6 lg:grid-cols-5">
           <Card className="lg:col-span-2">

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Swords, Trash2 } from "lucide-react";
 import { Nav } from "@/components/Nav";
+import { PageHeader } from "@/components/PageHeader";
 import {
   Card,
   CardContent,
@@ -87,15 +88,10 @@ export default function CompetitorsPage() {
   return (
     <Nav>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Competitor Radar
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Track public buyer complaints, stockouts, and alternative requests
-            mentioning Pakistani competitors
-          </p>
-        </div>
+        <PageHeader
+          title="Competitor Radar"
+          description="Track public buyer complaints, stockouts, and alternative requests mentioning Pakistani competitors"
+        />
 
         <div className="grid gap-6 lg:grid-cols-5">
           <Card className="lg:col-span-2">

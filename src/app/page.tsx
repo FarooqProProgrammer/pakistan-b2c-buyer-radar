@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Nav } from "@/components/Nav";
 import { LeadCard, type LeadItem } from "@/components/LeadCard";
+import { SOURCE_OPTIONS } from "@/lib/sources";
 import {
   Card,
   CardContent,
@@ -90,6 +91,8 @@ export default function LeadFeedPage() {
   const [hasBudgetOnly, setHasBudgetOnly] = useState(false);
   const [sortBy, setSortBy] = useState("score_desc");
   const [searchQuery, setSearchQuery] = useState("");
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [scanningAll, setScanningAll] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
 
@@ -107,6 +110,23 @@ export default function LeadFeedPage() {
     if (preset === "30d") from.setDate(now.getDate() - 30);
     setDateFrom(from.toISOString().slice(0, 10));
     setDateTo(toStr);
+  }
+
+  async function handleScanAll() {
+    if (watchlists.length === 0) return;
+    setScanningAll(true);
+    try {
+      await Promise.all(
+        watchlists.map((wl) =>
+          fetch(`/api/watchlists/${wl.id}/poll`, { method: "POST" })
+        )
+      );
+      setTimeout(() => {
+        loadData();
+      }, 3000);
+    } finally {
+      setScanningAll(false);
+    }
   }
 
   function resetAllFilters() {
@@ -361,32 +381,85 @@ export default function LeadFeedPage() {
           </div>
         </div>
 
-        {/* KPI Summary Cards */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Matching Leads</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{stats.total}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>High Intent (80+)</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{stats.highIntent}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>New / Uncontacted</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{stats.fresh}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Contacted / Won</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{stats.contactedOrWon}</CardTitle>
-            </CardHeader>
-          </Card>
+        {/* 3-Step Daily Workflow */}
+        <div className="grid divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80 bg-card md:grid-cols-3 md:divide-x md:divide-y-0">
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
+            <div>
+              <p className="font-mono text-[10px] font-semibold tracking-wider uppercase text-primary">
+                Step 1 · Scan
+              </p>
+              <p className="text-xs font-medium text-foreground">
+                Fetch fresh buyer posts
+              </p>
+            </div>
+            <Button
+              size="sm"
+              onClick={handleScanAll}
+              disabled={scanningAll || watchlists.length === 0}
+              className="h-7 px-2.5 text-xs active:scale-[0.98]"
+            >
+              <RefreshCw
+                className={`mr-1.5 size-3 ${scanningAll ? "animate-spin" : ""}`}
+              />
+              {scanningAll ? "Scanning..." : "Scan All"}
+            </Button>
+          </div>
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
+            <div>
+              <p className="font-mono text-[10px] font-semibold tracking-wider uppercase text-muted-foreground">
+                Step 2 · Outreach
+              </p>
+              <p className="text-xs font-medium text-foreground">
+                Copy draft reply or WhatsApp buyer
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
+            <div>
+              <p className="font-mono text-[10px] font-semibold tracking-wider uppercase text-muted-foreground">
+                Step 3 · Close
+              </p>
+              <p className="text-xs font-medium text-foreground">
+                Move lead to Contacted → Won
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Editorial Metric Strip */}
+        <div className="grid grid-cols-2 divide-y divide-border/80 overflow-hidden rounded-xl border border-border/80 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+          <div className="px-5 py-4">
+            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
+              Matching Leads
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              {stats.total}
+            </p>
+          </div>
+          <div className="px-5 py-4">
+            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
+              High Intent (80+)
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-primary">
+              {stats.highIntent}
+            </p>
+          </div>
+          <div className="px-5 py-4">
+            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
+              New / Uncontacted
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              {stats.fresh}
+            </p>
+          </div>
+          <div className="px-5 py-4">
+            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
+              Contacted / Won
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              {stats.contactedOrWon}
+            </p>
+          </div>
         </div>
 
         {/* Filter Bar */}
@@ -396,15 +469,26 @@ export default function LeadFeedPage() {
               <SlidersHorizontal className="size-4 text-muted-foreground" />
               Filters & Date Range
             </div>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={resetAllFilters}
-              className="h-7 gap-1.5 text-xs"
-            >
-              <RotateCcw className="size-3" />
-              Reset Filters
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setShowAdvancedFilters((v) => !v)}
+                className="h-7 gap-1.5 text-xs"
+              >
+                <SlidersHorizontal className="size-3" />
+                {showAdvancedFilters ? "Hide Filters" : "More Filters"}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={resetAllFilters}
+                className="h-7 gap-1.5 text-xs"
+              >
+                <RotateCcw className="size-3" />
+                Reset
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 md:grid-cols-3">
@@ -431,7 +515,9 @@ export default function LeadFeedPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            {showAdvancedFilters && (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <div className="space-y-1.5">
                 <Label>Stage</Label>
                 <Select
@@ -482,15 +568,11 @@ export default function LeadFeedPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All sources</SelectItem>
-                    <SelectItem value="reddit">Reddit PK</SelectItem>
-                    <SelectItem value="public_web">Open Web Scraper</SelectItem>
-                    <SelectItem value="pakwheels">PakWheels Forums</SelectItem>
-                    <SelectItem value="facebook_public">Facebook Public</SelectItem>
-                    <SelectItem value="instagram_public">Instagram Public</SelectItem>
-                    <SelectItem value="x_public">X / Twitter Public</SelectItem>
-                    <SelectItem value="olx_pk">OLX Pakistan</SelectItem>
-                    <SelectItem value="serpapi">SerpAPI</SelectItem>
-                    <SelectItem value="youtube">YouTube PK</SelectItem>
+                    {SOURCE_OPTIONS.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.shortLabel}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -641,16 +723,55 @@ export default function LeadFeedPage() {
                 </div>
               </div>
             </div>
+              </>
+            )}
+
+            <div className="flex flex-wrap items-center gap-1.5 border-t pt-3">
+              <span className="mr-1 text-xs font-medium text-muted-foreground">
+                Quick source:
+              </span>
+              <Button
+                size="sm"
+                variant={sourceFilter === "all" ? "default" : "outline"}
+                onClick={() => setSourceFilter("all")}
+                className="h-7 px-2.5 text-xs"
+              >
+                All
+              </Button>
+              {SOURCE_OPTIONS.map((s) => (
+                <Button
+                  key={s.id}
+                  size="sm"
+                  variant={sourceFilter === s.id ? "default" : "outline"}
+                  onClick={() => setSourceFilter(s.id)}
+                  className="h-7 px-2.5 text-xs"
+                >
+                  {s.shortLabel}
+                </Button>
+              ))}
+            </div>
           </CardContent>
         </Card>
 
         {/* Views: Kanban, Table, and Detailed Feed */}
         {loading ? (
-          <Card>
-            <CardContent className="py-12 text-center text-sm text-muted-foreground">
-              Loading buyer-intent leads...
-            </CardContent>
-          </Card>
+          <div className="space-y-4">
+            {[0, 1, 2].map((idx) => (
+              <div
+                key={idx}
+                className="animate-pulse space-y-3 rounded-xl border border-border/80 bg-card p-6"
+              >
+                <div className="flex items-center gap-2">
+                  <div className="h-5 w-20 rounded-md bg-muted" />
+                  <div className="h-5 w-24 rounded-md bg-muted" />
+                  <div className="h-5 w-32 rounded-md bg-muted" />
+                </div>
+                <div className="h-5 w-2/3 rounded-md bg-muted" />
+                <div className="h-4 w-full rounded-md bg-muted/70" />
+                <div className="h-4 w-4/5 rounded-md bg-muted/70" />
+              </div>
+            ))}
+          </div>
         ) : filteredLeads.length === 0 ? (
           <Card>
             <CardHeader>

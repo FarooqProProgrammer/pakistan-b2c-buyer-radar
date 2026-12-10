@@ -6,8 +6,10 @@ export type SourceName =
   | "instagram_public"
   | "x_public"
   | "olx_pk"
+  | "daraz_pk"
   | "serpapi"
-  | "youtube";
+  | "youtube"
+  | "zernio";
 
 export interface RawSignalInput {
   source: SourceName;

@@ -1,12 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { SOURCE_LABELS } from "@/lib/sources";
 import {
   Check,
   Copy,
   ExternalLink,
+  Mail,
   MapPin,
   MessageCircle,
+  Phone,
   Sparkles,
   UserCheck,
   Wallet,
@@ -47,6 +50,9 @@ export interface LeadItem {
   duplicateCount?: number;
   handoffCount?: number;
   assignedTo?: string | null;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
+  contactHandle?: string | null;
   status: string;
   createdAt: string;
   source: string;
@@ -55,18 +61,6 @@ export interface LeadItem {
   title: string;
   body: string;
 }
-
-const SOURCE_LABELS: Record<string, string> = {
-  reddit: "Reddit PK",
-  public_web: "Open Web Scraper",
-  pakwheels: "PakWheels Forums",
-  facebook_public: "Facebook Public",
-  instagram_public: "Instagram Public",
-  x_public: "X / Twitter Public",
-  olx_pk: "OLX Pakistan",
-  serpapi: "SerpAPI",
-  youtube: "YouTube PK",
-};
 
 export function LeadCard({
   lead,
@@ -131,8 +125,8 @@ export function LeadCard({
   }
 
   return (
-    <Card>
-      <CardHeader className="gap-2">
+    <Card className="rounded-xl border-border/80 transition-all duration-200 hover:border-primary/35 hover:shadow-[0_14px_32px_-16px_rgba(15,23,42,0.1)]">
+      <CardHeader className="gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <Badge
@@ -198,6 +192,34 @@ export function LeadCard({
           <p className="line-clamp-3 text-sm text-muted-foreground">
             {lead.body}
           </p>
+        )}
+
+        {(lead.contactPhone || lead.contactEmail || lead.contactHandle) && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {lead.contactPhone && (
+              <a
+                href={`tel:${lead.contactPhone}`}
+                className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 font-medium hover:bg-muted"
+              >
+                <Phone className="size-3 text-emerald-600" />
+                {lead.contactPhone}
+              </a>
+            )}
+            {lead.contactEmail && (
+              <a
+                href={`mailto:${lead.contactEmail}`}
+                className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 font-medium hover:bg-muted"
+              >
+                <Mail className="size-3 text-blue-600" />
+                {lead.contactEmail}
+              </a>
+            )}
+            {lead.contactHandle && (
+              <Badge variant="outline" className="text-[11px]">
+                {lead.contactHandle}
+              </Badge>
+            )}
+          </div>
         )}
 
         {lead.intentReason && (

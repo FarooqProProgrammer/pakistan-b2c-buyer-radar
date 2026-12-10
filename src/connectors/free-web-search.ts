@@ -1,4 +1,4 @@
-import { parseDuckDuckGoHtml } from "./public-web";
+import { parseBingWebHtml, parseDuckDuckGoHtml } from "./public-web";
 import type {
   ConnectorFetchResult,
   RawSignalInput,
@@ -107,7 +107,54 @@ export async function runFreeSiteSearch(params: {
     }
   }
 
-  // 2. Free Bing News RSS fallback/supplement if DDG returned few results
+  const allowedDomains = Array.from(
+    new Set(
+      [...siteClause.matchAll(/site:([^\s)]+)/gi)].map((m) =>
+        m[1].toLowerCase()
+      )
+    )
+  );
+  const matchesSiteClause = (url: string): boolean => {
+    if (allowedDomains.length === 0) return true;
+    try {
+      const host = new URL(url).hostname.toLowerCase();
+      return allowedDomains.some((d) => host === d || host.endsWith(`.${d}`));
+    } catch {
+      return false;
+    }
+  };
+
+  // 2. Free Bing Web Search fallback/supplement if DDG was blocked or returned few results
+  if (collected.size < 3) {
+    try {
+      const bingUrl = `https://www.bing.com/search?q=${encodeURIComponent(
+        strictQuery
+      )}`;
+      const res = await fetch(bingUrl, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        },
+      });
+      if (res.ok) {
+        anySuccess = true;
+        const html = await res.text();
+        for (const sig of parseBingWebHtml(html)) {
+          if (matchesSiteClause(sig.url) && !collected.has(sig.url)) {
+            collected.set(sig.url, {
+              ...sig,
+              source,
+              authorHandle: defaultAuthor,
+            });
+          }
+        }
+      }
+    } catch {
+      // ignore fallback error if primary ran
+    }
+  }
+
+  // 3. Free Bing News RSS fallback/supplement if still few results
   if (collected.size < 3) {
     try {
       const rssUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(

@@ -12,7 +12,11 @@ import {
 } from "@/db/schema";
 import { getConnector } from "@/connectors/registry";
 import type { SourceName } from "@/connectors/types";
-import { matchesCityFilter, scoreBuyerIntent } from "@/ai/intent-scorer";
+import {
+  extractContactInfo,
+  matchesCityFilter,
+  scoreBuyerIntent,
+} from "@/ai/intent-scorer";
 import { dispatchDigestAlert, dispatchLeadAlerts } from "@/alerts/dispatcher";
 
 export function computeClusterKey(
@@ -248,6 +252,8 @@ export async function runSignalScore(
     return { leadId: null };
   }
 
+  const contact = extractContactInfo(`${signal.title}\n${signal.body}`);
+
   const inserted = db
     .insert(leads)
     .values({
@@ -260,6 +266,16 @@ export async function runSignalScore(
       budgetPkr: scored.budgetPkr,
       intentReason: scored.intentReason,
       suggestedReply: scored.suggestedReply,
+      contactPhone: contact.contactPhone,
+      contactEmail: contact.contactEmail,
+      contactHandle:
+        contact.contactHandle ??
+        (signal.authorHandle &&
+        !["unknown", "public-web", "daraz-buyer", "olx-pk", "fb-public", "ig-public", "x-public"].includes(
+          signal.authorHandle
+        )
+          ? signal.authorHandle
+          : null),
       clusterKey,
       duplicateCount: 1,
       status: "new",
