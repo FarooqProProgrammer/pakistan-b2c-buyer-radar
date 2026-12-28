@@ -2,34 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  BarChart3,
-  Bot,
-  Inbox,
-  Linkedin,
-  ListFilter,
-  MessageSquareText,
-  Music2,
-  Plug,
-  Plus,
-  Radio,
-  Send,
-  Sparkles,
-  Store,
-  Swords,
-  TrendingUp,
-} from "lucide-react";
+import { BarChart3, Inbox, ListFilter, Plus, Send, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AgentDrawer } from "@/components/AgentDrawer";
 import { UserMenu } from "@/components/UserMenu";
-import { Separator } from "@/components/ui/separator";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { SECTIONS, sectionFor, type NavSection } from "@/lib/nav";
+import { cn } from "@/lib/utils";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -40,79 +25,17 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 
-const WORKSPACE_ITEMS = [
-  { href: "/", label: "Clients", icon: Inbox, section: "Daily Workflow" },
-  { href: "/watchlists", label: "Scan & Niches", icon: ListFilter, section: "Daily Workflow" },
-  { href: "/today", label: "Today (Sellbird)", icon: Sparkles, section: "Sellbird Outbound" },
-  { href: "/outbound", label: "Outbound Queue", icon: Send, section: "Sellbird Outbound" },
-  { href: "/numbers", label: "Numbers", icon: TrendingUp, section: "Sellbird Outbound" },
-  { href: "/settings", label: "Setup & Sources", icon: Plug, section: "Daily Workflow" },
-] as const;
-
-const SCRAPER_ITEMS = [
-  { href: "/scrapers", label: "All Scrapers", icon: Bot, section: "Scrapers" },
-  { href: "/tiktok", label: "TikTok Scraper", icon: Music2, section: "Scrapers" },
-  { href: "/linkedin", label: "LinkedIn Scraper", icon: Linkedin, section: "Scrapers" },
-] as const;
-
-const TOOLS_ITEMS = [
-  { href: "/signals", label: "Raw Signals", icon: Radio, section: "More Tools" },
-  { href: "/analytics", label: "Analytics", icon: BarChart3, section: "More Tools" },
-  { href: "/competitors", label: "Competitor Radar", icon: Swords, section: "More Tools" },
-  { href: "/stores", label: "Store Blueprints", icon: Store, section: "More Tools" },
-  { href: "/templates", label: "Reply Templates", icon: MessageSquareText, section: "More Tools" },
-] as const;
-
-const ALL_ITEMS = [...WORKSPACE_ITEMS, ...SCRAPER_ITEMS, ...TOOLS_ITEMS];
+const ICONS: Record<NavSection["label"], typeof Inbox> = {
+  Leads: Inbox,
+  Searches: ListFilter,
+  Outreach: Send,
+  Reports: BarChart3,
+  Settings,
+};
 
 export function Nav({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const current = ALL_ITEMS.find((i) => i.href === pathname);
-
-  const renderGroup = (
-    label: string,
-    items: ReadonlyArray<(typeof ALL_ITEMS)[number]>
-  ) => (
-    <SidebarGroup className="px-2.5 py-1.5">
-      <SidebarGroupLabel className="px-2 text-[10px] font-semibold tracking-[0.09em] uppercase text-muted-foreground/70">
-        {label}
-      </SidebarGroupLabel>
-      <SidebarGroupContent>
-        <SidebarMenu className="gap-0.5">
-          {items.map((item) => {
-            const Icon = item.icon;
-            const active = pathname === item.href;
-            return (
-              <SidebarMenuItem key={item.href}>
-                <SidebarMenuButton
-                  isActive={active}
-                  tooltip={item.label}
-                  className={
-                    active
-                      ? "relative h-9 rounded-lg bg-primary/[0.08] px-2.5 font-medium text-primary transition-all duration-150 before:absolute before:top-1.5 before:bottom-1.5 before:left-0 before:w-[2.5px] before:rounded-full before:bg-primary hover:bg-primary/[0.11] hover:text-primary active:scale-[0.98]"
-                      : "group/item h-9 rounded-lg px-2.5 text-muted-foreground transition-all duration-150 hover:bg-muted/70 hover:text-foreground active:scale-[0.98]"
-                  }
-                  render={<Link href={item.href} />}
-                >
-                  <Icon
-                    className={
-                      active
-                        ? "size-4 shrink-0 text-primary"
-                        : "size-4 shrink-0 text-muted-foreground/80 transition-colors group-hover/item:text-foreground"
-                    }
-                    strokeWidth={1.65}
-                  />
-                  <span className="truncate text-[13px] tracking-[-0.01em]">
-                    {item.label}
-                  </span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            );
-          })}
-        </SidebarMenu>
-      </SidebarGroupContent>
-    </SidebarGroup>
-  );
+  const section = sectionFor(pathname);
 
   return (
     <SidebarProvider>
@@ -144,83 +67,120 @@ export function Nav({ children }: { children: React.ReactNode }) {
                 </svg>
               </div>
               <div className="truncate leading-none group-data-[collapsible=icon]:hidden">
-                <p className="text-[13px] font-semibold tracking-tight text-foreground">
+                <p className="font-display text-[15px] font-semibold tracking-tight text-foreground">
                   Buyer Radar
-                </p>
-                <p className="mt-1 font-mono text-[10px] tracking-wider uppercase text-muted-foreground">
-                  PK · B2C Intel
                 </p>
               </div>
             </div>
           </Link>
         </SidebarHeader>
 
-        <div className="mx-3 h-px bg-border/60" />
-
         <SidebarContent className="py-2">
-          {renderGroup("Daily Workflow", WORKSPACE_ITEMS)}
-          {renderGroup("Scrapers", SCRAPER_ITEMS)}
-          {renderGroup("More Tools", TOOLS_ITEMS)}
+          <SidebarGroup className="px-2.5">
+            <SidebarGroupContent>
+              <SidebarMenu className="gap-1">
+                {SECTIONS.map((s) => {
+                  const Icon = ICONS[s.label];
+                  const active = section?.label === s.label;
+                  return (
+                    <SidebarMenuItem key={s.label}>
+                      <SidebarMenuButton
+                        isActive={active}
+                        tooltip={s.label}
+                        className="h-10 rounded-lg px-2.5 text-sm text-muted-foreground data-active:bg-accent data-active:font-medium data-active:text-accent-foreground"
+                        render={<Link href={s.items[0].href} aria-current={active ? "page" : undefined} />}
+                      >
+                        <Icon className="size-4" strokeWidth={1.75} />
+                        <span>{s.label}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
         </SidebarContent>
 
-        <SidebarFooter className="border-t border-border/60 p-3 group-data-[collapsible=icon]:hidden">
-          <div className="flex items-center justify-between rounded-lg border border-border/60 bg-background/70 px-2.5 py-2">
-            <div className="flex items-center gap-2">
-              <span className="relative flex size-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-50" />
-                <span className="relative inline-flex size-2 rounded-full bg-emerald-600" />
-              </span>
-              <span className="text-[11px] font-medium text-foreground/85">
-                Inngest Worker
-              </span>
-            </div>
-            <span className="font-mono text-[10px] text-muted-foreground">
-              :8288
-            </span>
-          </div>
-          <p className="mt-2 px-0.5 text-[10px] text-muted-foreground/75">
-            Human-in-the-loop outreach
+        <SidebarFooter className="p-3 group-data-[collapsible=icon]:hidden">
+          <p className="px-1 text-xs text-muted-foreground">
+            You review and send every reply yourself.
           </p>
         </SidebarFooter>
         <SidebarRail />
       </Sidebar>
 
       <SidebarInset className="h-dvh overflow-y-auto bg-background">
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-background/85 px-4 backdrop-blur-md md:px-8">
-          <div className="flex items-center gap-2.5">
-            <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="h-4" />
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="hidden text-muted-foreground sm:inline">
-                {current?.section ?? "Workspace"}
-              </span>
-              <span className="hidden text-muted-foreground/50 sm:inline">
-                /
-              </span>
-              <span className="font-medium tracking-tight text-foreground">
-                {current?.label ?? "Pakistan B2C Buyer Radar"}
+        <div className="sticky top-0 z-20 shrink-0 border-b border-border/70 bg-background/90 backdrop-blur-md">
+          <header className="flex h-14 items-center justify-between gap-3 px-4 md:px-8">
+            <div className="flex min-w-0 items-center gap-2">
+              <SidebarTrigger className="-ml-1 hidden md:inline-flex" />
+              <span className="truncate font-display text-base font-semibold tracking-tight">
+                {section?.label ?? "Buyer Radar"}
               </span>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <AgentDrawer />
-            <UserMenu />
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8 text-xs transition-transform active:scale-[0.98]"
-              render={<Link href="/watchlists" />}
-            >
-              <Plus className="mr-1.5 size-3.5" strokeWidth={1.75} />
-              New Watchlist
-            </Button>
-          </div>
-        </header>
-        <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-8 md:py-8">
+            <div className="flex items-center gap-2">
+              <AgentDrawer />
+              <ThemeToggle />
+              <UserMenu />
+              <Button
+                size="sm"
+                variant="outline"
+                className="hidden h-8 text-xs sm:inline-flex"
+                render={<Link href="/watchlists" />}
+              >
+                <Plus className="mr-1.5 size-3.5" strokeWidth={1.75} />
+                New watchlist
+              </Button>
+            </div>
+          </header>
+          {section && section.items.length > 1 && (
+            <nav aria-label={`${section.label} pages`} className="flex gap-1 overflow-x-auto px-3 md:px-7">
+              {section.items.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={pathname === item.href ? "page" : undefined}
+                  className={cn(
+                    "shrink-0 border-b-2 px-2 py-2 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                    pathname === item.href
+                      ? "border-primary font-medium text-foreground"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          )}
+        </div>
+        <div className="mx-auto w-full max-w-[1100px] flex-1 px-4 pt-6 pb-24 md:px-8 md:py-8">
           {children}
         </div>
       </SidebarInset>
+
+      <nav
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+      >
+        {SECTIONS.map((s) => {
+          const Icon = ICONS[s.label];
+          const active = section?.label === s.label;
+          return (
+            <Link
+              key={s.label}
+              href={s.items[0].href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex min-h-14 flex-col items-center justify-center gap-1 text-[11px]",
+                active ? "font-medium text-primary" : "text-muted-foreground"
+              )}
+            >
+              <Icon className="size-5" strokeWidth={1.75} />
+              {s.label}
+            </Link>
+          );
+        })}
+      </nav>
     </SidebarProvider>
   );
 }

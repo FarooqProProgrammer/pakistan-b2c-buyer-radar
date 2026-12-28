@@ -58,73 +58,79 @@
     --font-urdu: var(--font-urdu), serif;
 }
 
-:root {
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.18 0.01 255);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.18 0.01 255);
-    --primary: oklch(0.46 0.11 164);
-    --primary-foreground: oklch(0.99 0 0);
-    --secondary: oklch(0.96 0.004 250);
-    --secondary-foreground: oklch(0.22 0.01 255);
-    --muted: oklch(0.96 0.004 250);
-    --muted-foreground: oklch(0.5 0.012 255);
-    --accent: oklch(0.955 0.012 164);
-    --accent-foreground: oklch(0.24 0.04 164);
+/* .force-light keeps the marketing pages light when the app is in dark mode. */
+:root,
+.force-light {
+    color-scheme: light;
+    --background: #F5F7F4;
+    --foreground: #10201B;
+    --card: #FFFFFF;
+    --card-foreground: #10201B;
+    --popover: #FFFFFF;
+    --popover-foreground: #10201B;
+    --primary: #0E7C5A;
+    --primary-foreground: #FFFFFF;
+    --secondary: #EAEFEB;
+    --secondary-foreground: #10201B;
+    --muted: #EAEFEB;
+    --muted-foreground: #55655E;
+    --accent: #E3F4EC;
+    --accent-foreground: #0B3A2D;
     --destructive: oklch(0.56 0.21 25);
-    --border: oklch(0.91 0.006 250);
-    --input: oklch(0.91 0.006 250);
-    --ring: oklch(0.46 0.11 164);
-    --chart-1: oklch(0.46 0.11 164);
+    --border: #DCE3DE;
+    --input: #CFD9D2;
+    --ring: #0E7C5A;
+    --mark: #B8F2D3;
+    --chart-1: #0E7C5A;
     --chart-2: oklch(0.55 0.08 190);
     --chart-3: oklch(0.44 0.02 255);
     --chart-4: oklch(0.65 0.09 150);
-    --chart-5: oklch(0.32 0.02 255);
+    --chart-5: #0B3A2D;
     --radius: 0.75rem;
-    --sidebar: oklch(0.992 0.002 250);
-    --sidebar-foreground: oklch(0.18 0.01 255);
-    --sidebar-primary: oklch(0.46 0.11 164);
-    --sidebar-primary-foreground: oklch(0.99 0 0);
-    --sidebar-accent: oklch(0.955 0.012 164);
-    --sidebar-accent-foreground: oklch(0.24 0.04 164);
-    --sidebar-border: oklch(0.91 0.006 250);
-    --sidebar-ring: oklch(0.46 0.11 164);
-    --background: oklch(0.985 0.003 250);
-    --foreground: oklch(0.18 0.01 255);
+    --sidebar: #FBFCFB;
+    --sidebar-foreground: #10201B;
+    --sidebar-primary: #0E7C5A;
+    --sidebar-primary-foreground: #FFFFFF;
+    --sidebar-accent: #E3F4EC;
+    --sidebar-accent-foreground: #0B3A2D;
+    --sidebar-border: #DCE3DE;
+    --sidebar-ring: #0E7C5A;
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
+    color-scheme: dark;
+    --background: #0B1411;
+    --foreground: #E8EFEB;
+    --card: #121E1A;
+    --card-foreground: #E8EFEB;
+    --popover: #15231E;
+    --popover-foreground: #E8EFEB;
+    --primary: #4CC79A;
+    --primary-foreground: #06140F;
+    --secondary: #1B2A24;
+    --secondary-foreground: #E8EFEB;
+    --muted: #1B2A24;
+    --muted-foreground: #9DB0A7;
+    --accent: #17332A;
+    --accent-foreground: #CFF3E1;
     --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --border: #24352E;
+    --input: #2E433A;
+    --ring: #4CC79A;
+    --mark: #1F5A42;
+    --chart-1: #4CC79A;
+    --chart-2: oklch(0.7 0.08 190);
+    --chart-3: oklch(0.6 0.02 160);
+    --chart-4: oklch(0.55 0.09 150);
+    --chart-5: #B8F2D3;
+    --sidebar: #0F1A16;
+    --sidebar-foreground: #E8EFEB;
+    --sidebar-primary: #4CC79A;
+    --sidebar-primary-foreground: #06140F;
+    --sidebar-accent: #17332A;
+    --sidebar-accent-foreground: #CFF3E1;
+    --sidebar-border: #24352E;
+    --sidebar-ring: #4CC79A;
 }
 
 @layer base {
@@ -137,10 +143,15 @@
   html {
     @apply font-sans;
     }
+  h1 {
+    font-family: var(--font-display);
+    }
 }
 /* Highlighter mark used for buyer-intent phrases on the marketing site */
 .intent-mark {
-  background-image: linear-gradient(transparent 58%, var(--color-signal) 58%, var(--color-signal) 92%, transparent 92%);
+  background-color: transparent;
+  color: inherit;
+  background-image: linear-gradient(transparent 58%, var(--mark) 58%, var(--mark) 92%, transparent 92%);
   padding: 0 0.12em;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
