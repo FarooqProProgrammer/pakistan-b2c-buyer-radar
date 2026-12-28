@@ -73,20 +73,22 @@ export interface CatalogMatch {
   health: ProfitHealth;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9؀-ۿ\s]/g, " ");
+const norm = (s: string) =>
+  s.toLowerCase().replace(/[^a-z0-9؀-ۿ\s]/g, " ").replace(/\s+/g, " ").trim();
 
 /** Best catalog product for a lead, by keyword/name overlap. In-stock wins ties. */
 export function matchProduct(
   lead: { title: string; body?: string; extractedProduct: string | null; budgetPkr: number | null },
   catalog: CatalogProduct[]
 ): CatalogMatch | null {
-  const hay = norm(`${lead.extractedProduct ?? ""} ${lead.title} ${lead.body ?? ""}`);
+  // Padded so a term only matches whole words ("ear" must not match "year").
+  const hay = ` ${norm(`${lead.extractedProduct ?? ""} ${lead.title} ${lead.body ?? ""}`)} `;
   let best: { p: CatalogProduct; score: number } | null = null;
   for (const p of catalog) {
-    const terms = [p.name, ...p.keywords].map(norm).map((t) => t.trim()).filter(Boolean);
+    const terms = [p.name, ...p.keywords].map(norm).filter(Boolean);
     let score = 0;
     for (const t of terms) {
-      if (hay.includes(t)) score += t.split(/\s+/).length + 1;
+      if (hay.includes(` ${t} `)) score += t.split(/\s+/).length + 1;
     }
     if (score === 0) continue;
     if (p.inStock) score += 0.5;
