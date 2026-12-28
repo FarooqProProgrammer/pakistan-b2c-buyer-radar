@@ -21,6 +21,7 @@ import {
 import { dispatchDigestAlert, dispatchLeadAlerts } from "@/alerts/dispatcher";
 import { isTooOld } from "@/lib/freshness";
 import { mapLimit, parseDepth } from "@/lib/scrape-depth";
+import { sameAuthor } from "@/lib/authors";
 import { extractContactPhone, isIdentifiableAuthor } from "@/lib/lead-quality";
 import { sourceLabel } from "@/lib/sources";
 
@@ -211,6 +212,7 @@ export async function runSignalScore(
   const isSuppressed = rules.some((r) => {
     const p = r.pattern.trim().toLowerCase();
     if (!p) return false;
+    if (r.ruleType === "author_exact") return sameAuthor(signal.authorHandle, p);
     if (r.ruleType === "author") return authorLower.includes(p);
     if (r.ruleType === "domain") return urlLower.includes(p);
     return textLower.includes(p);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
+import { quoteLeads } from "@/lib/catalog";
 import { leads, rawSignals, watchlists } from "@/db/schema";
 
 const ALLOWED_STATUSES = new Set(["new", "contacted", "won", "lost", "dismissed"]);
@@ -62,7 +63,7 @@ export async function GET(
     return NextResponse.json({ error: "Lead not found" }, { status: 404 });
   }
 
-  return NextResponse.json({ lead });
+  return NextResponse.json({ lead: quoteLeads([lead])[0] });
 }
 
 export async function PATCH(

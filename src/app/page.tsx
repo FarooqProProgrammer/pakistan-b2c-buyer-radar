@@ -1,76 +1,54 @@
 "use client";
 
-import { SaveToDriveButton } from "@/components/SaveToDriveButton";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  BellRing,
-  Calendar,
-  Copy,
   Download,
-  ExternalLink,
-  Flame,
-  GripVertical,
-  Kanban,
-  LayoutList,
+  MoreHorizontal,
+  Radio,
   RefreshCw,
-  RotateCcw,
   Search,
   SlidersHorizontal,
   Sparkles,
-  Table as TableIcon,
-  Trophy,
 } from "lucide-react";
 import { Nav } from "@/components/Nav";
+import { LeadHunterBar } from "@/components/LeadHunterBar";
+import { SaveToDriveButton } from "@/components/SaveToDriveButton";
+import { SourceHealthBanner, type SourceHealthItem } from "@/components/lead-ui";
+import { FilterSelect, FilterSheet } from "@/components/leads/FilterSheet";
+import { LeadBoard } from "@/components/leads/LeadBoard";
+import { LeadPanel } from "@/components/leads/LeadPanel";
+import { LeadRow } from "@/components/leads/LeadRow";
+import { LeadTable } from "@/components/leads/LeadTable";
 import {
-  LeadCard,
+  STAGES,
+  draftFor,
   type LeadItem,
   type LeadOutcome,
   type TemplateOption,
-} from "@/components/LeadCard";
-import {
-  FreshnessChip,
-  ScoreMeter,
-  SourceHealthBanner,
-  type SourceHealthItem,
-} from "@/components/lead-ui";
-import { cn } from "@/lib/utils";
-import { LeadHunterBar } from "@/components/LeadHunterBar";
-import { SOURCE_OPTIONS, sourceLabel } from "@/lib/sources";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+} from "@/components/leads/types";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Slider } from "@/components/ui/slider";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { whatsappLink } from "@/lib/lead-quality";
+import { SHORTCUTS, shortcutFor } from "@/lib/shortcuts";
+import { SOURCE_OPTIONS, sourceLabel } from "@/lib/sources";
+import { cn } from "@/lib/utils";
 
 interface WatchlistOption {
   id: number;
   name: string;
+}
+
+interface Notice {
+  text: string;
+  undo?: () => Promise<void>;
 }
 
 const CITIES = [
@@ -84,14 +62,6 @@ const CITIES = [
   "Peshawar",
 ];
 
-const STAGES = [
-  { id: "new", label: "New" },
-  { id: "contacted", label: "Contacted" },
-  { id: "won", label: "Won" },
-  { id: "lost", label: "Lost" },
-  { id: "dismissed", label: "Dismissed" },
-] as const;
-
 type ViewId = "hot" | "new" | "followups" | "won" | "lost" | "all";
 
 const VIEWS: Array<{ id: ViewId; label: string; hint: string }> = [
@@ -101,6 +71,13 @@ const VIEWS: Array<{ id: ViewId; label: string; hint: string }> = [
   { id: "won", label: "Won", hint: "Closed deals" },
   { id: "lost", label: "Lost", hint: "Closed without a sale" },
   { id: "all", label: "Everything", hint: "No view restriction" },
+];
+
+const SORTS = [
+  { value: "hot", label: "Hottest first" },
+  { value: "score_desc", label: "Highest score" },
+  { value: "newest", label: "Newest first" },
+  { value: "budget_desc", label: "Biggest budget" },
 ];
 
 interface Counts {
@@ -146,32 +123,23 @@ export default function LeadFeedPage() {
   const [sourceGroup, setSourceGroup] = useState<
     "all" | "youtube" | "facebook" | "social"
   >("all");
-  const [showAdvancedFilters, setShowAdvancedFilters] = useState(true);
   const [scanningAll, setScanningAll] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
-  const [draggedLeadId, setDraggedLeadId] = useState<number | null>(null);
-  const [dragOverStage, setDragOverStage] = useState<string | null>(null);
   const [continuousHunt, setContinuousHunt] = useState(false);
   const [hunting, setHunting] = useState(false);
   const [lastHuntAt, setLastHuntAt] = useState<string | null>(null);
   const [lastHuntSummary, setLastHuntSummary] = useState<string | null>(null);
-
-  function applyDatePreset(preset: string) {
-    setDatePreset(preset);
-    if (preset === "all") {
-      setDateFrom("");
-      setDateTo("");
-      return;
-    }
-    const now = new Date();
-    const toStr = now.toISOString().slice(0, 10);
-    const from = new Date(now);
-    if (preset === "7d") from.setDate(now.getDate() - 7);
-    if (preset === "30d") from.setDate(now.getDate() - 30);
-    setDateFrom(from.toISOString().slice(0, 10));
-    setDateTo(toStr);
-  }
+  const [layout, setLayout] = useState<"list" | "board" | "table">("list");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [hunterOpen, setHunterOpen] = useState(false);
+  const [cursorId, setCursorId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [templateIds, setTemplateIds] = useState<Record<number, number>>({});
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   async function handleScanAll() {
     if (watchlists.length === 0) return;
@@ -436,8 +404,9 @@ export default function LeadFeedPage() {
   }
 
   async function handleCopyReply(lead: LeadItem) {
-    if (!lead.suggestedReply) return;
-    await navigator.clipboard.writeText(lead.suggestedReply);
+    const text = draftOf(lead);
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
     setCopiedId(lead.id);
     setTimeout(() => setCopiedId(null), 1500);
   }
@@ -524,946 +493,498 @@ export default function LeadFeedPage() {
     URL.revokeObjectURL(url);
   }
 
-  const stats = useMemo(() => {
-    const total = filteredLeads.length;
-    const highIntent = filteredLeads.filter((l) => l.intentScore >= 80).length;
-    const fresh = filteredLeads.filter((l) => l.status === "new").length;
-    const contactedOrWon = filteredLeads.filter(
-      (l) => l.status === "contacted" || l.status === "won"
-    ).length;
-    const youtube = filteredLeads.filter((l) =>
-      l.source.startsWith("youtube")
-    ).length;
-    const facebook = filteredLeads.filter((l) =>
-      l.source.startsWith("facebook")
-    ).length;
-    return { total, highIntent, fresh, contactedOrWon, youtube, facebook };
-  }, [filteredLeads]);
+
+  const draftOf = (lead: LeadItem) => drafts[lead.id] ?? draftFor(lead);
+  const openLead = filteredLeads.find((l) => l.id === openId) ?? null;
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 8000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  function openPanel(id: number) {
+    setCursorId(id);
+    setOpenId(id);
+  }
+
+  /** After a lead leaves the list, keep the cursor (and panel) on its neighbour. */
+  function moveOff(id: number) {
+    const i = filteredLeads.findIndex((l) => l.id === id);
+    const next = filteredLeads[i + 1] ?? filteredLeads[i - 1];
+    setCursorId(next?.id ?? null);
+    setOpenId((open) => (open === id ? (next?.id ?? null) : open));
+  }
+
+  function whatsApp(lead: LeadItem) {
+    window.open(
+      whatsappLink(lead.contactPhone ?? null, draftOf(lead) || lead.title),
+      "_blank",
+      "noopener,noreferrer"
+    );
+    void handleHandoff(lead.id, templateIds[lead.id]);
+  }
+
+  function applyTemplate(lead: LeadItem, templateId: number) {
+    const tpl = templates.find((t) => t.id === templateId);
+    if (!tpl) return;
+    setTemplateIds((prev) => ({ ...prev, [lead.id]: templateId }));
+    setDrafts((prev) => ({
+      ...prev,
+      [lead.id]: tpl.body
+        .replace(/\{\{\s*product\s*\}\}/gi, lead.match?.name ?? lead.extractedProduct ?? "this item")
+        .replace(/\{\{\s*city\s*\}\}/gi, lead.extractedCity ?? "your city"),
+    }));
+  }
+
+  async function patchStatus(id: number, status: string) {
+    const res = await fetch(`/api/leads/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    return res.ok;
+  }
+
+  async function dismiss(lead: LeadItem) {
+    if (lead.status === "dismissed") return;
+    moveOff(lead.id);
+    const ok = await patchStatus(lead.id, "dismissed");
+    setNotice(
+      ok
+        ? {
+            text: "Lead dismissed.",
+            undo: async () => {
+              await patchStatus(lead.id, lead.status);
+              await loadData(true);
+            },
+          }
+        : { text: "Couldn't dismiss the lead. Try again." }
+    );
+    await loadData(true);
+  }
+
+  async function notBuyer(lead: LeadItem) {
+    moveOff(lead.id);
+    const res = await fetch(`/api/leads/${lead.id}/block`, { method: "POST" });
+    if (!res.ok) {
+      setNotice({ text: "Couldn't block this author. Try again." });
+      return;
+    }
+    const data: {
+      blocked: boolean;
+      author: string;
+      ruleId: number | null;
+      dismissed: Array<{ id: number; status: string }>;
+    } = await res.json();
+    setNotice({
+      text: data.blocked
+        ? `Blocked ${data.author}. Their posts will stop showing up.`
+        : "Lead dismissed. This post has no known author to block.",
+      undo: async () => {
+        if (data.ruleId) await fetch(`/api/suppressions?id=${data.ruleId}`, { method: "DELETE" });
+        await Promise.all(data.dismissed.map((d) => patchStatus(d.id, d.status)));
+        await loadData(true);
+      },
+    });
+    await loadData(true);
+  }
+
+  // Re-bound on every render so the handler always sees the current list.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const action = shortcutFor(e);
+      if (!action || e.defaultPrevented || filtersOpen || helpOpen) return;
+      if (document.querySelector('[role="listbox"], [role="menu"]')) return;
+      const list = filteredLeads;
+      const index = list.findIndex((l) => l.id === (openId ?? cursorId));
+      const current = list[index];
+      if (action === "help") setHelpOpen(true);
+      else if (action === "search") {
+        if (openId !== null) return;
+        searchRef.current?.focus();
+      } else if (action === "next" || action === "prev") {
+        const step = action === "next" ? 1 : -1;
+        const target = list[index < 0 ? 0 : Math.min(list.length - 1, Math.max(0, index + step))];
+        if (!target) return;
+        setCursorId(target.id);
+        if (openId !== null) setOpenId(target.id);
+        document.getElementById(`lead-${target.id}`)?.scrollIntoView({ block: "nearest" });
+      } else if (!current) return;
+      else if (action === "open") openPanel(current.id);
+      else if (action === "whatsapp") whatsApp(current);
+      else if (action === "copy") void handleCopyReply(current);
+      else if (action === "dismiss") void dismiss(current);
+      else if (action === "notBuyer") void notBuyer(current);
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const activeFilters = [
+    sourceGroup !== "all",
+    sourceFilter !== "all",
+    view === "all" && statusFilter !== "all",
+    cityFilter !== "all",
+    categoryFilter !== "all",
+    watchlistFilter !== "all",
+    assigneeFilter !== "all",
+    minScore !== 50,
+    datePreset !== "all" || Boolean(dateFrom || dateTo),
+    Boolean(minBudget || maxBudget || hasBudgetOnly),
+  ].filter(Boolean).length;
+
+  const choices = (values: string[], all: string) =>
+    values.map((v) => ({ value: v, label: v === "all" ? all : v }));
+  const selects = [
+    {
+      label: "Source group",
+      value: sourceGroup,
+      choices: [
+        { value: "all", label: "All sources" },
+        { value: "youtube", label: "YouTube" },
+        { value: "facebook", label: "Facebook" },
+        { value: "social", label: "Social Finder" },
+      ],
+      onChange: (v: string) => {
+        setSourceGroup(v as typeof sourceGroup);
+        setSourceFilter("all");
+      },
+    },
+    {
+      label: "Exact source",
+      value: sourceFilter,
+      choices: [
+        { value: "all", label: "All sources" },
+        ...SOURCE_OPTIONS.map((s) => ({ value: s.id, label: sourceLabel(s.id) })),
+      ],
+      onChange: (v: string) => {
+        setSourceFilter(v);
+        setSourceGroup("all");
+      },
+    },
+    {
+      label: view === "all" ? "Stage" : "Stage (choose Everything to change)",
+      value: statusFilter,
+      disabled: view !== "all",
+      choices: [
+        { value: "all", label: "All stages" },
+        ...STAGES.map((s) => ({ value: s.id as string, label: s.label as string })),
+      ],
+      onChange: setStatusFilter,
+    },
+    { label: "City", value: cityFilter, choices: choices(CITIES, "All cities"), onChange: setCityFilter },
+    {
+      label: "Category",
+      value: categoryFilter,
+      choices: choices(categoryOptions, "All categories"),
+      onChange: setCategoryFilter,
+    },
+    {
+      label: "Watchlist",
+      value: watchlistFilter,
+      choices: [
+        { value: "all", label: "All watchlists" },
+        ...watchlists.map((w) => ({ value: String(w.id), label: w.name })),
+      ],
+      onChange: setWatchlistFilter,
+    },
+    {
+      label: "Assignee",
+      value: assigneeFilter,
+      choices: choices(["all", "Ali", "Sara", "Usman"], "Anyone"),
+      onChange: setAssigneeFilter,
+    },
+  ];
 
   return (
     <Nav>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Lead Feed</h1>
-            <p className="text-sm text-muted-foreground">
-              Buyers asking for what you sell, ranked by intent and freshness.
-              {updatedAt && (
-                <span className="ml-1 text-xs">
-                  Updated {updatedAt.toLocaleTimeString()} · auto-refreshes every minute
-                </span>
-              )}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-3xl font-semibold tracking-tight">Leads</h1>
+            <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
+              <span>{counts?.fresh ?? 0} posted in the last hour</span>
+              <span className={cn((counts?.slaOverdue ?? 0) > 0 && "font-medium text-destructive")}>
+                {counts?.slaOverdue ?? 0} waiting over 2h
+              </span>
+              <span>PKR {(counts?.revenuePkr ?? 0).toLocaleString()} won</span>
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleExportCsv}
-              disabled={filteredLeads.length === 0}
-            >
-              <Download className="mr-1.5 size-3.5" />
-              Export CSV
+          <div className="flex items-center gap-2">
+            <Button size="sm" onClick={handleScanAll} disabled={scanningAll || watchlists.length === 0}>
+              <RefreshCw className={cn("mr-1.5 size-3.5", scanningAll && "animate-spin")} />
+              {scanningAll ? "Scanning..." : "Scan now"}
             </Button>
             <SaveToDriveButton />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => loadData()}
-              disabled={loading}
-            >
-              <RefreshCw className="mr-1.5 size-3.5" />
-              Refresh
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleScanAll}
-              disabled={scanningAll || watchlists.length === 0}
-            >
-              <RefreshCw
-                className={`mr-1.5 size-3.5 ${scanningAll ? "animate-spin" : ""}`}
-              />
-              {scanningAll ? "Scanning..." : "Scan watchlists"}
-            </Button>
-            <Button size="sm" variant="secondary" render={<Link href="/watchlists" />}>
-              Watchlists
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button size="icon-sm" variant="outline" aria-label="More actions" />}
+              >
+                <MoreHorizontal className="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem onClick={() => void loadData()}>
+                  <RefreshCw className="size-3.5" />
+                  Refresh
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleExportCsv} disabled={filteredLeads.length === 0}>
+                  <Download className="size-3.5" />
+                  Export CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setHunterOpen((v) => !v)}>
+                  <Radio className="size-3.5" />
+                  YouTube and Facebook hunter
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setHelpOpen(true)}>
+                  Keyboard shortcuts
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
-        <LeadHunterBar
-          continuous={continuousHunt}
-          hunting={hunting}
-          lastHuntAt={lastHuntAt}
-          lastSummary={lastHuntSummary}
-          onToggleContinuous={() => setContinuousHunt((v) => !v)}
-          onHuntOnce={() => void runSocialHunt()}
-          onRefresh={() => void loadData()}
-        />
+        {(hunterOpen || continuousHunt || hunting) && (
+          <LeadHunterBar
+            continuous={continuousHunt}
+            hunting={hunting}
+            lastHuntAt={lastHuntAt}
+            lastSummary={lastHuntSummary}
+            onToggleContinuous={() => setContinuousHunt((v) => !v)}
+            onHuntOnce={() => void runSocialHunt()}
+            onRefresh={() => void loadData()}
+          />
+        )}
 
         <SourceHealthBanner problems={healthProblems} />
 
-        {/* KPI strip: what needs action first */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card className={cn((counts?.fresh ?? 0) > 0 && "border-emerald-500/40")}>
-            <CardHeader className="pb-2">
-              <CardDescription className="flex items-center gap-1.5">
-                <Flame className="size-3.5 text-emerald-600" />
-                Posted in the last hour
-              </CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{counts?.fresh ?? "-"}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card className={cn((counts?.slaOverdue ?? 0) > 0 && "border-destructive/50")}>
-            <CardHeader className="pb-2">
-              <CardDescription className="flex items-center gap-1.5">
-                <BellRing className="size-3.5 text-destructive" />
-                Waiting over 2h
-              </CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{counts?.slaOverdue ?? "-"}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>High intent, uncontacted (80+)</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{counts?.highIntent ?? "-"}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription className="flex items-center gap-1.5">
-                <Trophy className="size-3.5" />
-                Win rate · closed revenue
-              </CardDescription>
-              <CardTitle className="text-2xl tabular-nums">
-                {counts ? `${counts.winRatePct}%` : "-"}
-                <span className="ml-2 text-sm font-normal text-muted-foreground">
-                  PKR {(counts?.revenuePkr ?? 0).toLocaleString()}
-                </span>
-              </CardTitle>
-            </CardHeader>
-          </Card>
-        </div>
-
-        {/* Quick views */}
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Lead views">
+        <div className="flex gap-1 overflow-x-auto" role="group" aria-label="Lead views">
           {VIEWS.map((v) => {
-            const n =
-              v.id === "followups"
-                ? counts?.followUpsDue
-                : v.id === "all"
-                  ? counts?.all
-                  : counts?.[v.id];
+            const n = v.id === "followups" ? counts?.followUpsDue : counts?.[v.id];
             const active = view === v.id;
             return (
               <Button
                 key={v.id}
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 size="sm"
                 title={v.hint}
-                variant={active ? "default" : "outline"}
+                variant={active ? "default" : "ghost"}
                 onClick={() => {
                   setView(v.id);
                   setStatusFilter("all");
                 }}
-                className="gap-2"
+                className="shrink-0 gap-2 rounded-full"
               >
                 {v.label}
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 text-[11px] tabular-nums",
-                    active ? "bg-primary-foreground/20" : "bg-muted"
-                  )}
-                >
-                  {n ?? "-"}
-                </span>
+                <span className="text-xs tabular-nums opacity-75">{n ?? ""}</span>
               </Button>
             );
           })}
         </div>
 
-        {/* Source split for the current result set */}
-        <div className="grid grid-cols-2 divide-y divide-border/80 overflow-hidden rounded-xl border border-border/80 bg-card lg:grid-cols-6 lg:divide-x lg:divide-y-0">
-          <div className="px-4 py-3">
-            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
-              Matching
-            </p>
-            <p className="mt-1 font-mono text-xl font-semibold tabular-nums">
-              {stats.total}
-            </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-48 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              ref={searchRef}
+              aria-label="Search leads"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search product, city, author"
+              className="bg-card pl-9"
+            />
           </div>
-          <div className="px-4 py-3">
-            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
-              High Intent
-            </p>
-            <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-primary">
-              {stats.highIntent}
-            </p>
+          <div className="w-40 [&_label]:sr-only">
+            <FilterSelect label="Sort" value={sortBy} choices={SORTS} onChange={setSortBy} />
           </div>
-          <div className="px-4 py-3">
-            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
-              New
-            </p>
-            <p className="mt-1 font-mono text-xl font-semibold tabular-nums">
-              {stats.fresh}
-            </p>
-          </div>
-          <div className="px-4 py-3">
-            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
-              Pipeline
-            </p>
-            <p className="mt-1 font-mono text-xl font-semibold tabular-nums">
-              {stats.contactedOrWon}
-            </p>
-          </div>
-          <div className="px-4 py-3">
-            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
-              YouTube
-            </p>
-            <p className="mt-1 font-mono text-xl font-semibold tabular-nums">
-              {stats.youtube}
-            </p>
-          </div>
-          <div className="px-4 py-3">
-            <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
-              Facebook
-            </p>
-            <p className="mt-1 font-mono text-xl font-semibold tabular-nums">
-              {stats.facebook}
-            </p>
+          <Button variant="outline" onClick={() => setFiltersOpen(true)}>
+            <SlidersHorizontal className="mr-1.5 size-3.5" />
+            Filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
+          </Button>
+          <div className="flex gap-1" role="group" aria-label="Layout">
+            {(["list", "board", "table"] as const).map((l) => (
+              <Button
+                key={l}
+                size="sm"
+                variant={layout === l ? "secondary" : "ghost"}
+                aria-pressed={layout === l}
+                className="capitalize"
+                onClick={() => {
+                  setLayout(l);
+                  // A board only makes sense with every stage in it.
+                  if (l === "board") setView("all");
+                }}
+              >
+                {l}
+              </Button>
+            ))}
           </div>
         </div>
 
-        {/* Filter Bar — primary filters always visible */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <SlidersHorizontal className="size-4 text-muted-foreground" />
-              Filters · broader lead view
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setShowAdvancedFilters((v) => !v)}
-                className="h-7 gap-1.5 text-xs"
-              >
-                {showAdvancedFilters ? "Hide extras" : "Date & budget"}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={resetAllFilters}
-                className="h-7 gap-1.5 text-xs"
-              >
-                <RotateCcw className="size-3" />
-                Reset
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  ["all", "All sources"],
-                  ["youtube", "YouTube"],
-                  ["facebook", "Facebook"],
-                  ["social", "Social Finder"],
-                ] as const
-              ).map(([id, label]) => (
-                <Button
-                  key={id}
-                  size="sm"
-                  variant={sourceGroup === id ? "default" : "outline"}
-                  onClick={() => {
-                    setSourceGroup(id);
-                    setSourceFilter("all");
-                  }}
-                  className="h-7 px-2.5 text-xs"
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-
-            <div className="grid gap-3 md:grid-cols-3">
-              <div className="relative md:col-span-2">
-                <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search product, category, city, author, source…"
-                  className="pl-9"
-                />
-              </div>
-              <Select
-                value={sortBy}
-                onValueChange={(v) => setSortBy(v ?? "hot")}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Sort by" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="hot">Hottest (score x freshness)</SelectItem>
-                  <SelectItem value="score_desc">Highest intent score</SelectItem>
-                  <SelectItem value="newest">Newest first</SelectItem>
-                  <SelectItem value="budget_desc">Highest budget (PKR)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
-              <div className="space-y-1.5">
-                <Label>
-                  Stage{view !== "all" && " (set by view)"}
-                </Label>
-                <Select
-                  disabled={view !== "all"}
-                  value={statusFilter}
-                  onValueChange={(v) => setStatusFilter(v ?? "all")}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="All stages" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All stages</SelectItem>
-                    {STAGES.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>City</Label>
-                <Select
-                  value={cityFilter}
-                  onValueChange={(v) => setCityFilter(v ?? "all")}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="All cities" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CITIES.map((city) => (
-                      <SelectItem key={city} value={city}>
-                        {city === "all" ? "All cities" : city}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Category</Label>
-                <Select
-                  value={categoryFilter}
-                  onValueChange={(v) => setCategoryFilter(v ?? "all")}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="All categories" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {categoryOptions.map((cat) => (
-                      <SelectItem key={cat} value={cat}>
-                        {cat === "all" ? "All categories" : cat}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Exact source</Label>
-                <Select
-                  value={sourceFilter}
-                  onValueChange={(v) => {
-                    setSourceFilter(v ?? "all");
-                    setSourceGroup("all");
-                  }}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="All sources" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All sources</SelectItem>
-                    {SOURCE_OPTIONS.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.shortLabel}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Watchlist</Label>
-                <Select
-                  value={watchlistFilter}
-                  onValueChange={(v) => setWatchlistFilter(v ?? "all")}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="All watchlists" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All watchlists</SelectItem>
-                    {watchlists.map((wl) => (
-                      <SelectItem key={wl.id} value={String(wl.id)}>
-                        {wl.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <Label>Min Score</Label>
-                  <span className="font-mono text-xs text-muted-foreground">
-                    {minScore}
-                  </span>
-                </div>
-                <Slider
-                  value={[minScore]}
-                  min={0}
-                  max={100}
-                  step={5}
-                  onValueChange={(val) => {
-                    const next = Array.isArray(val) ? val[0] : val;
-                    if (typeof next === "number") setMinScore(next);
-                  }}
-                />
-              </div>
-            </div>
-
-            {showAdvancedFilters && (
-              <div className="grid gap-4 border-t pt-4 sm:grid-cols-2 lg:grid-cols-6">
-                <div className="space-y-1.5">
-                  <Label>Assignee</Label>
-                  <Select
-                    value={assigneeFilter}
-                    onValueChange={(v) => setAssigneeFilter(v ?? "all")}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="All operators" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All operators</SelectItem>
-                      <SelectItem value="Ali">Ali</SelectItem>
-                      <SelectItem value="Sara">Sara</SelectItem>
-                      <SelectItem value="Usman">Usman</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className="flex items-center gap-1">
-                    <Calendar className="size-3.5 text-muted-foreground" />
-                    Date Range
-                  </Label>
-                  <Select
-                    value={datePreset}
-                    onValueChange={(v) => applyDatePreset(v ?? "all")}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All time</SelectItem>
-                      <SelectItem value="today">Today</SelectItem>
-                      <SelectItem value="7d">Last 7 days</SelectItem>
-                      <SelectItem value="30d">Last 30 days</SelectItem>
-                      <SelectItem value="custom">Custom range</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="date-from">From Date</Label>
-                  <Input
-                    id="date-from"
-                    type="date"
-                    value={dateFrom}
-                    onChange={(e) => {
-                      setDatePreset("custom");
-                      setDateFrom(e.target.value);
-                    }}
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="date-to">To Date</Label>
-                  <Input
-                    id="date-to"
-                    type="date"
-                    value={dateTo}
-                    onChange={(e) => {
-                      setDatePreset("custom");
-                      setDateTo(e.target.value);
-                    }}
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="min-budget">Min Budget (PKR)</Label>
-                  <Input
-                    id="min-budget"
-                    type="number"
-                    placeholder="e.g. 5000"
-                    value={minBudget}
-                    onChange={(e) => setMinBudget(e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="max-budget">Max Budget (PKR)</Label>
-                  <Input
-                    id="max-budget"
-                    type="number"
-                    placeholder="e.g. 100000"
-                    value={maxBudget}
-                    onChange={(e) => setMaxBudget(e.target.value)}
-                  />
-                </div>
-
-                <div className="flex items-end pb-2 lg:col-span-6">
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      id="has-budget"
-                      checked={hasBudgetOnly}
-                      onCheckedChange={(c) => setHasBudgetOnly(Boolean(c))}
-                    />
-                    <Label
-                      htmlFor="has-budget"
-                      className="cursor-pointer text-xs font-normal"
-                    >
-                      Has PKR budget only
-                    </Label>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <p className="text-xs text-muted-foreground">
-              Showing {filteredLeads.length} lead
-              {filteredLeads.length === 1 ? "" : "s"}
-              {sourceGroup !== "all" ? ` · ${sourceGroup}` : ""}
-              {categoryFilter !== "all" ? ` · ${categoryFilter}` : ""}
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Views: Kanban, Table, and Detailed Feed */}
         {loading ? (
-          <div className="space-y-4">
-            {[0, 1, 2].map((idx) => (
-              <div
-                key={idx}
-                className="animate-pulse space-y-3 rounded-xl border border-border/80 bg-card p-6"
-              >
-                <div className="flex items-center gap-2">
-                  <div className="h-5 w-20 rounded-md bg-muted" />
-                  <div className="h-5 w-24 rounded-md bg-muted" />
-                  <div className="h-5 w-32 rounded-md bg-muted" />
-                </div>
-                <div className="h-5 w-2/3 rounded-md bg-muted" />
-                <div className="h-4 w-full rounded-md bg-muted/70" />
-                <div className="h-4 w-4/5 rounded-md bg-muted/70" />
-              </div>
+          <div className="space-y-2" aria-busy="true" aria-label="Loading leads">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-24 animate-pulse rounded-xl bg-muted motion-reduce:animate-none" />
             ))}
           </div>
         ) : filteredLeads.length === 0 ? (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">No matching leads</CardTitle>
-              <CardDescription>
-                Start continuous YT + Facebook hunting above, loosen filters, or
-                scan watchlists. You can also load sample leads to preview the
-                pipeline.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              <Button render={<Link href="/watchlists" />}>
-                Create First Watchlist
-              </Button>
-              <Button
-                variant="outline"
-                onClick={handleSeedDemo}
-                disabled={seeding}
-              >
-                <Sparkles className="mr-1.5 size-3.5" />
-                {seeding ? "Loading..." : "Load Demo Data"}
-              </Button>
-            </CardContent>
-          </Card>
+          <div className="space-y-3 rounded-xl border border-dashed border-border bg-card p-8 text-center">
+            <p className="font-display text-lg font-semibold">No leads here</p>
+            <p className="text-sm text-muted-foreground">
+              {(counts?.all ?? 0) > 0
+                ? "Nothing matches this view and these filters."
+                : "Add a watchlist and scan it, or load sample leads to look around."}
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {(counts?.all ?? 0) > 0 ? (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    resetAllFilters();
+                    setView("all");
+                  }}
+                >
+                  Show everything
+                </Button>
+              ) : (
+                <>
+                  <Button render={<Link href="/watchlists" />}>Create a watchlist</Button>
+                  <Button variant="outline" onClick={handleSeedDemo} disabled={seeding}>
+                    <Sparkles className="mr-1.5 size-3.5" />
+                    {seeding ? "Loading..." : "Load sample leads"}
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        ) : layout === "board" ? (
+          <LeadBoard
+            leads={filteredLeads}
+            copiedId={copiedId}
+            onStatusChange={handleStatusChange}
+            onCopy={handleCopyReply}
+          />
+        ) : layout === "table" ? (
+          <LeadTable
+            leads={filteredLeads}
+            copiedId={copiedId}
+            onStatusChange={handleStatusChange}
+            onCopy={handleCopyReply}
+          />
         ) : (
-          <Tabs defaultValue="kanban" className="space-y-4">
-            <TabsList>
-              <TabsTrigger value="kanban" className="gap-1.5">
-                <Kanban className="size-3.5" />
-                Kanban Stages
-              </TabsTrigger>
-              <TabsTrigger value="table" className="gap-1.5">
-                <TableIcon className="size-3.5" />
-                Table View
-              </TabsTrigger>
-              <TabsTrigger value="feed" className="gap-1.5">
-                <LayoutList className="size-3.5" />
-                Detailed Feed
-              </TabsTrigger>
-            </TabsList>
+          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+            {filteredLeads.map((lead) => (
+              <LeadRow
+                key={lead.id}
+                lead={lead}
+                active={cursorId === lead.id}
+                onOpen={() => openPanel(lead.id)}
+                onWhatsApp={() => whatsApp(lead)}
+                onNotBuyer={() => void notBuyer(lead)}
+              />
+            ))}
+          </ul>
+        )}
 
-            {/* Kanban View by Stage */}
-            <TabsContent value="kanban">
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                {STAGES.map((stage) => {
-                  const stageLeads = filteredLeads.filter(
-                    (l) => l.status === stage.id
-                  );
-                  const isDropTarget = dragOverStage === stage.id;
-                  return (
-                    <div
-                      key={stage.id}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = "move";
-                        if (dragOverStage !== stage.id) {
-                          setDragOverStage(stage.id);
-                        }
-                      }}
-                      onDragLeave={(e) => {
-                        if (
-                          !e.currentTarget.contains(
-                            e.relatedTarget as Node | null
-                          )
-                        ) {
-                          setDragOverStage((prev) =>
-                            prev === stage.id ? null : prev
-                          );
-                        }
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const rawId = e.dataTransfer.getData("text/plain");
-                        const id =
-                          draggedLeadId ?? (rawId ? Number(rawId) : null);
-                        setDragOverStage(null);
-                        setDraggedLeadId(null);
-                        if (id != null && !Number.isNaN(id)) {
-                          void handleStatusChange(id, stage.id);
-                        }
-                      }}
-                      className={`flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 transition-colors ${
-                        isDropTarget
-                          ? "border-primary/50 bg-muted/60 ring-2 ring-primary/40"
-                          : ""
-                      }`}
-                    >
-                      <div className="flex items-center justify-between px-1">
-                        <span className="text-sm font-medium">
-                          {stage.label}
-                        </span>
-                        <Badge variant="secondary" className="tabular-nums">
-                          {stageLeads.length}
-                        </Badge>
-                      </div>
-
-                      {stageLeads.length === 0 ? (
-                        <div className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground">
-                          No leads in {stage.label}
-                        </div>
-                      ) : (
-                        <ScrollArea className="max-h-[820px] pr-2.5 [&>[data-slot=scroll-area-viewport]]:max-h-[820px]">
-                          <div className="flex flex-col gap-3 p-0.5">
-                            {stageLeads.map((lead) => (
-                              <Card
-                                key={lead.id}
-                                draggable
-                                onDragStart={(e) => {
-                                  setDraggedLeadId(lead.id);
-                                  e.dataTransfer.effectAllowed = "move";
-                                  e.dataTransfer.setData(
-                                    "text/plain",
-                                    String(lead.id)
-                                  );
-                                }}
-                                onDragEnd={() => {
-                                  setDraggedLeadId(null);
-                                  setDragOverStage(null);
-                                }}
-                                className={`cursor-grab gap-2 transition-opacity active:cursor-grabbing ${
-                                  draggedLeadId === lead.id ? "opacity-50" : ""
-                                }`}
-                              >
-                                <CardHeader className="space-y-2 p-3 pb-1">
-                                  <div className="flex items-center justify-between gap-1">
-                                    <div className="flex items-center gap-1.5">
-                                      <GripVertical className="size-3.5 shrink-0 text-muted-foreground/60" />
-                                      <ScoreMeter score={lead.intentScore} />
-                                    </div>
-                                    <FreshnessChip
-                                      minutes={lead.ageMinutes}
-                                      tier={lead.freshness}
-                                    />
-                                  </div>
-                                  <CardTitle className="line-clamp-2 text-sm leading-snug">
-                                    <Link
-                                      href={`/leads/${lead.id}`}
-                                      className="hover:underline underline-offset-2"
-                                    >
-                                      {lead.title ||
-                                        lead.extractedProduct ||
-                                        "Buyer Lead"}
-                                    </Link>
-                                  </CardTitle>
-                                </CardHeader>
-
-                                <CardContent className="space-y-2.5 p-3 pt-1">
-                                  <div className="flex flex-wrap gap-1">
-                                    <Badge variant="outline" className="text-[11px]">
-                                      {sourceLabel(lead.source)}
-                                    </Badge>
-                                    {lead.extractedCity && (
-                                      <Badge
-                                        variant="secondary"
-                                        className="text-[11px]"
-                                      >
-                                        {lead.extractedCity}
-                                      </Badge>
-                                    )}
-                                    {lead.budgetPkr && (
-                                      <Badge
-                                        variant="secondary"
-                                        className="text-[11px] tabular-nums"
-                                      >
-                                        PKR {lead.budgetPkr.toLocaleString()}
-                                      </Badge>
-                                    )}
-                                  </div>
-
-                                  <div className="space-y-1.5">
-                                    <Select
-                                      value={lead.status}
-                                      onValueChange={(next) => {
-                                        if (next)
-                                          handleStatusChange(lead.id, next);
-                                      }}
-                                    >
-                                      <SelectTrigger
-                                        size="sm"
-                                        className="w-full text-xs"
-                                      >
-                                        <SelectValue />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        {STAGES.map((s) => (
-                                          <SelectItem key={s.id} value={s.id}>
-                                            Stage: {s.label}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
-
-                                    <div className="flex items-center justify-between gap-1">
-                                      <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        className="h-7 px-2 text-xs"
-                                        onClick={() => handleCopyReply(lead)}
-                                      >
-                                        <Copy className="mr-1 size-3" />
-                                        {copiedId === lead.id
-                                          ? "Copied"
-                                          : "Copy Reply"}
-                                      </Button>
-                                      <div className="flex items-center gap-0.5">
-                                        <Button
-                                          size="sm"
-                                          variant="ghost"
-                                          className="h-7 px-2 text-xs"
-                                          render={<Link href={`/leads/${lead.id}`} />}
-                                        >
-                                          Details
-                                        </Button>
-                                        <Button
-                                          size="sm"
-                                          variant="ghost"
-                                          className="h-7 px-2 text-xs"
-                                          render={
-                                            <a
-                                              href={lead.url}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                            />
-                                          }
-                                        >
-                                          <ExternalLink className="size-3" />
-                                        </Button>
-                                      </div>
-                                    </div>
-                                  </div>
-                                </CardContent>
-                              </Card>
-                            ))}
-                          </div>
-                        </ScrollArea>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </TabsContent>
-
-            {/* Table View */}
-            <TabsContent value="table">
-              <Card>
-                <CardContent className="pt-6">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Score</TableHead>
-                        <TableHead>Age</TableHead>
-                        <TableHead>Lead / Post</TableHead>
-                        <TableHead>Source</TableHead>
-                        <TableHead>Contact</TableHead>
-                        <TableHead>City</TableHead>
-                        <TableHead>Budget</TableHead>
-                        <TableHead>Stage</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {filteredLeads.map((lead) => (
-                        <TableRow key={lead.id}>
-                          <TableCell>
-                            <ScoreMeter score={lead.intentScore} />
-                          </TableCell>
-                          <TableCell>
-                            <FreshnessChip
-                              minutes={lead.ageMinutes}
-                              tier={lead.freshness}
-                            />
-                          </TableCell>
-                          <TableCell className="max-w-xs">
-                            <Link
-                              href={`/leads/${lead.id}`}
-                              className="block truncate font-medium hover:underline underline-offset-2"
-                            >
-                              {lead.title || lead.extractedProduct || "Lead"}
-                            </Link>
-                            <p className="truncate text-xs text-muted-foreground">
-                              {lead.authorHandle}
-                            </p>
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant="outline">{sourceLabel(lead.source)}</Badge>
-                          </TableCell>
-                          <TableCell className="max-w-[12rem] text-xs">
-                            <div className="space-y-0.5">
-                              {lead.contactPhone ? (
-                                <p className="truncate font-medium">
-                                  {lead.contactPhone}
-                                </p>
-                              ) : null}
-                              {lead.contactEmail ? (
-                                <p className="truncate text-muted-foreground">
-                                  {lead.contactEmail}
-                                </p>
-                              ) : null}
-                              {!lead.contactPhone && !lead.contactEmail ? (
-                                <p className="text-muted-foreground">—</p>
-                              ) : null}
-                            </div>
-                          </TableCell>
-                          <TableCell>{lead.extractedCity ?? "—"}</TableCell>
-                          <TableCell className="tabular-nums">
-                            {lead.budgetPkr
-                              ? `PKR ${lead.budgetPkr.toLocaleString()}`
-                              : "—"}
-                          </TableCell>
-                          <TableCell>
-                            <Select
-                              value={lead.status}
-                              onValueChange={(next) => {
-                                if (next) handleStatusChange(lead.id, next);
-                              }}
-                            >
-                              <SelectTrigger size="sm" className="w-32">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {STAGES.map((s) => (
-                                  <SelectItem key={s.id} value={s.id}>
-                                    {s.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-1">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                render={<Link href={`/leads/${lead.id}`} />}
-                              >
-                                Details
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleCopyReply(lead)}
-                              >
-                                <Copy className="mr-1 size-3" />
-                                {copiedId === lead.id ? "Copied" : "Reply"}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                render={
-                                  <a
-                                    href={lead.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                  />
-                                }
-                              >
-                                <ExternalLink className="size-3.5" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            {/* Detailed Feed View */}
-            <TabsContent value="feed">
-              <div className="grid gap-4">
-                {filteredLeads.map((lead) => (
-                  <LeadCard
-                    key={lead.id}
-                    lead={lead}
-                    onStatusChange={handleStatusChange}
-                    onNotesSave={handleNotesSave}
-                    onFollowUpSchedule={handleFollowUpSchedule}
-                    onHandoff={handleHandoff}
-                    onAssign={handleAssign}
-                    onClose={handleClose}
-                    templates={templates}
-                  />
-                ))}
-              </div>
-            </TabsContent>
-          </Tabs>
+        {!loading && filteredLeads.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            {filteredLeads.length} lead{filteredLeads.length === 1 ? "" : "s"}
+            {updatedAt && `, updated ${updatedAt.toLocaleTimeString()}`}
+          </p>
         )}
       </div>
+
+      <LeadPanel
+        lead={openLead}
+        draft={openLead ? draftOf(openLead) : ""}
+        copied={copiedId === openLead?.id}
+        templates={templates}
+        onDismissPanel={() => setOpenId(null)}
+        onDraftChange={(value) => openLead && setDrafts((prev) => ({ ...prev, [openLead.id]: value }))}
+        onTemplate={(id) => openLead && applyTemplate(openLead, id)}
+        onWhatsApp={() => openLead && whatsApp(openLead)}
+        onCopy={() => openLead && void handleCopyReply(openLead)}
+        onNotBuyer={() => openLead && void notBuyer(openLead)}
+        onStatusChange={(status) => {
+          if (!openLead) return;
+          if (status === "dismissed") void dismiss(openLead);
+          else void handleStatusChange(openLead.id, status);
+        }}
+        onNotesSave={async (notes) => {
+          if (openLead) await handleNotesSave(openLead.id, notes);
+        }}
+        onFollowUp={() => openLead && void handleFollowUpSchedule(openLead.id)}
+        onAssign={(who) => openLead && void handleAssign(openLead.id, who)}
+        onClose={async (outcome) => {
+          if (openLead) await handleClose(openLead.id, outcome);
+        }}
+      />
+
+      <FilterSheet
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        selects={selects}
+        minScore={minScore}
+        onMinScore={setMinScore}
+        dateFrom={dateFrom}
+        dateTo={dateTo}
+        onDate={(from, to) => {
+          setDatePreset("all");
+          setDateFrom(from);
+          setDateTo(to);
+        }}
+        minBudget={minBudget}
+        maxBudget={maxBudget}
+        onBudget={(min, max) => {
+          setMinBudget(min);
+          setMaxBudget(max);
+        }}
+        hasBudgetOnly={hasBudgetOnly}
+        onHasBudgetOnly={setHasBudgetOnly}
+        onReset={resetAllFilters}
+      />
+
+      <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+        <DialogContent>
+          <DialogTitle>Keyboard shortcuts</DialogTitle>
+          <DialogDescription>Work on the highlighted or open lead.</DialogDescription>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+            {SHORTCUTS.map((s) => (
+              <div key={s.key} className="contents">
+                <dt>
+                  <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs">
+                    {s.key}
+                  </kbd>
+                </dt>
+                <dd>{s.label}</dd>
+              </div>
+            ))}
+          </dl>
+        </DialogContent>
+      </Dialog>
+
+      {notice && (
+        <div
+          role="status"
+          className="fixed inset-x-4 bottom-20 z-[60] flex items-center justify-between gap-3 rounded-lg bg-foreground px-4 py-3 text-sm text-background shadow-lg md:right-6 md:bottom-6 md:left-auto md:max-w-md"
+        >
+          <span>{notice.text}</span>
+          {notice.undo && (
+            <button
+              type="button"
+              className="font-semibold underline underline-offset-4"
+              onClick={() => {
+                const undo = notice.undo;
+                setNotice(null);
+                void undo?.();
+              }}
+            >
+              Undo
+            </button>
+          )}
+        </div>
+      )}
     </Nav>
   );
 }
