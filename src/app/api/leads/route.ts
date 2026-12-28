@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, desc, eq, gte, isNotNull, lte, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
+import { quoteLeads } from "@/lib/catalog";
 import { ageMinutes, freshnessTier, hotScore } from "@/lib/freshness";
 import { leads, rawSignals, watchlists } from "@/db/schema";
 
@@ -157,5 +158,5 @@ export async function GET(req: Request) {
     );
   }
 
-  return NextResponse.json({ leads: enriched });
+  return NextResponse.json({ leads: quoteLeads(enriched) });
 }
